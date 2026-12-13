@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A playable horror adventure prototype: you run an antique shop in a foggy town at night, inspect a music box a widow brings and dive into its past, where a wind-up doll moves whenever the melody stops. Low-poly PS1-style 3D with dithering, CRT scanlines and a red palette. Survival horror with a musical lock puzzle, in the spirit of retro fog-town horror games.">
+<style>
+html,body{margin:0;height:100%;background:#050304;overflow:hidden;touch-action:none;color:#c9b8a8;font:16px/1.4 "Courier New",monospace}
+#canvas{display:block;width:100%;height:100%}
+#canvas:focus{outline:none}
+#boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 45%,#2a0d0d,#050304 70%);text-align:center;padding:24px}
+#boot h1{font-size:28px;letter-spacing:.04em;margin:0;color:#e8d6c4;font-weight:400}
+#boot p{margin:0;max-width:30em;color:#8a7466}
+#bar{width:min(320px,80vw);height:6px;background:#1a0c0c;border:1px solid #5a2020}
+#fill{height:100%;width:0;background:#b02a2a}
+#go{display:none;font:inherit;font-size:18px;color:#f0e0d0;background:#4a1010;border:1px solid #b02a2a;padding:12px 28px;cursor:pointer;min-height:44px}
+#go:focus-visible{outline:2px solid #f0e0d0}
+#err{color:#ff8a7a;white-space:pre-wrap;max-width:40em}
+#rot{display:none;position:fixed;inset:0;z-index:9;background:#050304;color:#e8d6c4;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:18px}
+@media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="rot">Поверніть телефон горизонтально</div>
+<div id="boot">
+  <h1>__TITLE__</h1>
+  <p id="msg">Завантаження… <span id="pct">0%</span></p>
+  <div id="bar"><div id="fill"></div></div>
+  <button id="go">Увійти</button>
+  <p>Навушники бажані.</p>
+  <div id="err"></div>
+</div>
+<script src="index.js"></script>
+<script>
+{
+const WASM_PARTS = __WASM_PARTS__, PCK_PARTS = __PCK_PARTS__, TOTAL = __TOTAL__;
+const CONFIG = __CONFIG__;
+const fill = document.getElementById('fill'), pct = document.getElementById('pct');
+const msg = document.getElementById('msg'), go = document.getElementById('go'), errBox = document.getElementById('err');
+let loaded = 0;
+async function getAll(list) {
+  const bufs = [];
+  for (const n of list) {
+    const r = await fetch(n);
+    if (!r.ok) throw new Error('fetch ' + n + ' ' + r.status);
+    const reader = r.body.getReader(); const chunks = [];
+    for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); loaded += value.length;
+      const p = Math.min(100, Math.round(loaded / TOTAL * 100)); fill.style.width = p + '%'; pct.textContent = p + '%'; }
+    bufs.push(new Blob(chunks));
+  }
+  return new Blob(bufs);
+}
+async function idbOK() {
+  try {
+    return await new Promise((res) => {
+      const t = setTimeout(() => res(false), 1500);
+      const rq = indexedDB.open('__probe');
+      rq.onsuccess = () => { clearTimeout(t); try { rq.result.close(); } catch (e) {} res(true); };
+      rq.onerror = () => { clearTimeout(t); res(false); };
+    });
+  } catch (e) { return false; }
+}
+(async () => {
+  try {
+    const [wasmBlob, pckBlob, idb] = await Promise.all([getAll(WASM_PARTS), getAll(PCK_PARTS), idbOK()]);
+    const files = { 'index.wasm': [wasmBlob, 'application/wasm'], 'index.pck': [pckBlob, 'application/octet-stream'] };
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      for (const k in files) if (url.endsWith(k)) {
+        const [b, type] = files[k];
+        return Promise.resolve(new Response(b, { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(b.size) } }));
+      }
+      return realFetch(input, init);
+    };
+    if (!idb) CONFIG.persistentPaths = [];
+    msg.textContent = 'Готово.';
+    go.style.display = 'block';
+    go.focus();
+    go.addEventListener('click', () => {
+      document.getElementById('boot').remove();
+      try {
+        const el = document.documentElement;
+        if (el.requestFullscreen) el.requestFullscreen().then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+      } catch (e) {}
+      const engine = new Engine(CONFIG);
+      engine.startGame().catch((e) => { document.body.insertAdjacentHTML('beforeend', '<pre id="err2" style="position:fixed;top:0;color:#f88"></pre>'); document.getElementById('err2').textContent = String(e && e.stack || e); console.error(e); });
+    }, { once: true });
+  } catch (e) { errBox.textContent = String(e && e.message || e); console.error(e); }
+})();
+}
+</script>
+</body>
+</html>

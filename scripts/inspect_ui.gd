@@ -1,0 +1,174 @@
+class_name InspectUI
+extends Control
+## Turn the item on the counter and find its details.
+
+signal done
+
+var shop: Shop
+var vp: SubViewport
+var dlg: DialogueUI
+var sfx: Sfx
+var spots: Array = []
+var counter: Label
+var hint: Label
+var done_btn: Button
+var dragging := false
+var busy := false
+
+
+class Marker:
+	extends Control
+	var found := false
+	var t := 0.0
+	signal hit
+
+	func _ready() -> void:
+		size = Vector2(64, 64)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size / 2.0
+		if found:
+			draw_circle(c, 7, Color(0.55, 0.45, 0.4, 0.8))
+			return
+		var r := 14.0 + sin(t * 4.0) * 4.0
+		draw_arc(c, r, 0, TAU, 24, Color(0.95, 0.3, 0.22), 3.0)
+		draw_arc(c, r + 9.0, 0, TAU, 24, Color(0.95, 0.3, 0.22, 0.35), 2.0)
+		draw_circle(c, 4, Color(1, 0.9, 0.85))
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			hit.emit()
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	var title := Label.new()
+	title.text = "ОГЛЯД"
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.86, 0.27, 0.22))
+	title.position = Vector2(40, 28)
+	add_child(title)
+	counter = Label.new()
+	counter.add_theme_font_size_override("font_size", 24)
+	counter.add_theme_color_override("font_color", Color(0.85, 0.78, 0.7))
+	counter.position = Vector2(40, 64)
+	add_child(counter)
+	hint = Label.new()
+	hint.text = "Тягніть, щоб обертати. Торкніться червоного кола."
+	hint.add_theme_font_size_override("font_size", 22)
+	hint.add_theme_color_override("font_color", Color(0.65, 0.58, 0.52))
+	hint.anchor_top = 1.0
+	hint.anchor_bottom = 1.0
+	hint.position = Vector2(40, -60)
+	hint.offset_top = -60
+	add_child(hint)
+	done_btn = Button.new()
+	done_btn.text = "  Взяти скриньку в руки  "
+	done_btn.add_theme_font_size_override("font_size", 27)
+	done_btn.custom_minimum_size = Vector2(0, 68)
+	DialogueUI._style_button(done_btn)
+	done_btn.anchor_left = 1.0
+	done_btn.anchor_right = 1.0
+	done_btn.anchor_top = 1.0
+	done_btn.anchor_bottom = 1.0
+	done_btn.offset_left = -460
+	done_btn.offset_right = -40
+	done_btn.offset_top = -100
+	done_btn.offset_bottom = -32
+	done_btn.visible = false
+	done_btn.pressed.connect(func(): done.emit())
+	add_child(done_btn)
+
+
+## hotspots: [{local: Vector3, normal: Vector3, text: String}]
+func start(hotspots: Array) -> void:
+	for s in spots:
+		s.marker.queue_free()
+	spots.clear()
+	for h in hotspots:
+		var m := Marker.new()
+		add_child(m)
+		var idx := spots.size()
+		m.hit.connect(func(): _reveal(idx))
+		spots.append({"local": h.local, "normal": h.normal, "text": h.text, "found": false, "marker": m})
+	_refresh()
+	visible = true
+	await done
+	visible = false
+
+
+func _refresh() -> void:
+	var n := 0
+	for s in spots:
+		if s.found:
+			n += 1
+	counter.text = "Деталі: %d / %d" % [n, spots.size()]
+	done_btn.visible = n == spots.size()
+	if done_btn.visible:
+		done_btn.grab_focus.call_deferred()
+	hint.visible = not done_btn.visible
+
+
+func _reveal(i: int) -> void:
+	if busy or spots[i].found:
+		return
+	busy = true
+	sfx.play("tick", -4.0, 0.7)
+	await dlg.say("", spots[i].text)
+	dlg.hide_box()
+	spots[i].found = true
+	spots[i].marker.found = true
+	_refresh()
+	busy = false
+
+
+func _rot(yaw: float, pitch: float) -> void:
+	shop.item.global_rotate(Vector3.UP, yaw)
+	shop.item.global_rotate(Vector3.RIGHT, pitch)
+
+
+func _process(delta: float) -> void:
+	if not visible or shop.item == null:
+		return
+	if not busy:
+		var ax := Input.get_axis("move_left", "move_right")
+		var ay := Input.get_axis("move_up", "move_down")
+		if ax != 0.0 or ay != 0.0:
+			_rot(ax * delta * 2.2, ay * delta * 2.2)
+	var cam := shop.cam
+	var scale_v := size / Vector2(vp.size)
+	var best := -1
+	var best_d := 1e9
+	for i in spots.size():
+		var s: Dictionary = spots[i]
+		var wp: Vector3 = shop.item.global_transform * (s.local as Vector3)
+		var wn: Vector3 = (shop.item.global_basis * (s.normal as Vector3)).normalized()
+		var facing := wn.dot((cam.global_position - wp).normalized())
+		var m: Marker = s.marker
+		m.visible = facing > 0.4 and not busy and not cam.is_position_behind(wp)
+		var sp := cam.unproject_position(wp) * scale_v
+		m.position = sp - m.size / 2.0
+		if m.visible and not s.found:
+			var d := sp.distance_to(size / 2.0)
+			if d < best_d:
+				best_d = d
+				best = i
+	if not busy and best >= 0 and Input.is_action_just_pressed("interact"):
+		_reveal(best)
+
+
+func _gui_input(e: InputEvent) -> void:
+	if busy:
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		dragging = e.pressed
+	elif e is InputEventMouseMotion and dragging:
+		_rot(e.relative.x * 0.012, e.relative.y * 0.012)
