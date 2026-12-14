@@ -10,7 +10,7 @@ const PAL_MEM := [Color(0.02, 0.0, 0.0), Color(0.32, 0.04, 0.04), Color(0.86, 0.
 const BOX_SPOTS := [
 	{"local": Vector3(0, -0.012, 0.125), "normal": Vector3(0, 0, 1), "text": "Латунна табличка: «Олі». Літери майже стерті, ніби її роками терли пальцем."},
 	{"local": Vector3(0.21, -0.01, 0), "normal": Vector3(1, 0, 0), "text": "Ключ для заводу погнутий. Він не провертається: механізм усередині заклинило."},
-	{"local": Vector3(0, -0.075, 0), "normal": Vector3(0, -1, 0), "text": "На дні щось видряпано ножем. Нерівні літери: «ПРОБАЧ»."},
+	{"local": Vector3(0, -0.075, 0), "normal": Vector3(0, -1, 0), "up": Vector3(0, 0, 1), "text": "На дні щось видряпано ножем. Нерівні літери: «ПРОБАЧ»."},
 ]
 
 var vp: SubViewport
@@ -114,7 +114,10 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_E, KEY_SPACE], "wind": [KEY_R, KEY_Q, KEY_SHIFT],
+		"interact": [KEY_E, KEY_SPACE], "wind": [KEY_R],
+		# first person (shop walk): A/D strafe, arrows turn
+		"strafe_left": [KEY_A], "strafe_right": [KEY_D],
+		"turn_left": [KEY_LEFT], "turn_right": [KEY_RIGHT],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
@@ -128,7 +131,13 @@ func _setup_input() -> void:
 		var e := InputEventJoypadButton.new()
 		e.button_index = pads[a]
 		InputMap.action_add_event(a, e)
-	for m in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0], ["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0]]:
+	for a in ["look_up", "look_down"]:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, 0.25)
+	for m in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0], ["move_up", JOY_AXIS_LEFT_Y, -1.0], ["move_down", JOY_AXIS_LEFT_Y, 1.0],
+			["strafe_left", JOY_AXIS_LEFT_X, -1.0], ["strafe_right", JOY_AXIS_LEFT_X, 1.0],
+			["turn_left", JOY_AXIS_RIGHT_X, -1.0], ["turn_right", JOY_AXIS_RIGHT_X, 1.0],
+			["look_up", JOY_AXIS_RIGHT_Y, -1.0], ["look_down", JOY_AXIS_RIGHT_Y, 1.0]]:
 		var e := InputEventJoypadMotion.new()
 		e.axis = m[1]
 		e.axis_value = m[2]

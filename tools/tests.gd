@@ -1,0 +1,196 @@
+extends SceneTree
+## Headless checks for controls and the inspect view.
+## Run: godot --headless --path . --script res://tools/tests.gd
+## Exits with code 1 if anything fails.
+
+var fails := 0
+var passed := 0
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		fails += 1
+		printerr("FAIL: ", what)
+
+
+func near(a: Vector3, b: Vector3, eps := 0.001) -> bool:
+	return a.distance_to(b) < eps
+
+
+func key(k: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.pressed = true
+	return e
+
+
+func _init() -> void:
+	_setup_input()
+	test_input_map()
+	test_facing_basis()
+	await test_first_person()
+	print("tests: %d passed, %d failed" % [passed, fails])
+	quit(1 if fails > 0 else 0)
+
+
+func _setup_input() -> void:
+	var m = load("res://scripts/main.gd").new()
+	m._setup_input()
+	m.free()
+
+
+# ------------------------------------------------------------------ input map
+
+func test_input_map() -> void:
+	# wind = only R (the hint says "hold R"); other keys must not wind the box
+	check(InputMap.event_is_action(key(KEY_R), "wind"), "R winds")
+	for k in [KEY_T, KEY_Q, KEY_SHIFT, KEY_E, KEY_SPACE, KEY_A, KEY_W, KEY_1, KEY_ENTER]:
+		check(not InputMap.event_is_action(key(k), "wind"), "%s must not wind" % OS.get_keycode_string(k))
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_X
+	pad.pressed = true
+	check(InputMap.event_is_action(pad, "wind"), "pad X winds")
+	# first person: A/D strafe, arrows turn, W/S and up/down walk
+	check(InputMap.event_is_action(key(KEY_A), "strafe_left"), "A strafes left")
+	check(InputMap.event_is_action(key(KEY_D), "strafe_right"), "D strafes right")
+	check(not InputMap.event_is_action(key(KEY_LEFT), "strafe_left"), "left arrow does not strafe")
+	check(InputMap.event_is_action(key(KEY_LEFT), "turn_left"), "left arrow turns")
+	check(InputMap.event_is_action(key(KEY_RIGHT), "turn_right"), "right arrow turns")
+	check(not InputMap.event_is_action(key(KEY_A), "turn_left"), "A does not turn")
+	check(InputMap.event_is_action(key(KEY_W), "move_up"), "W walks")
+	check(InputMap.event_is_action(key(KEY_UP), "move_up"), "up arrow walks")
+	check(InputMap.event_is_action(key(KEY_E), "interact"), "E interacts")
+	for a in ["look_up", "look_down", "turn_left", "turn_right"]:
+		check(InputMap.has_action(a), "action %s exists" % a)
+	# top-down memory movement keeps both WASD and arrows
+	check(InputMap.event_is_action(key(KEY_A), "move_left"), "A moves left in memory")
+	check(InputMap.event_is_action(key(KEY_LEFT), "move_left"), "left arrow moves left in memory")
+
+
+# ------------------------------------------------------------------ inspect
+
+func test_facing_basis() -> void:
+	var cases := [
+		# the engraving on the bottom: normal -Y, text up +Z
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0.4, 1), Vector3.UP],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0.3, 0.9, 0.5), Vector3(0.1, 1, -0.2)],
+		[Vector3(0, 0, 1), Vector3.UP, Vector3(0, 0.2, 1), Vector3.UP],
+		[Vector3(1, 0, 0), Vector3.UP, Vector3(-0.4, 0.5, 1), Vector3(0, 1, 0.1)],
+	]
+	for c in cases:
+		var n: Vector3 = c[0]
+		var u: Vector3 = c[1]
+		var to_cam: Vector3 = (c[2] as Vector3).normalized()
+		var cam_up: Vector3 = c[3]
+		var b := InspectUI.facing_basis(n, u, to_cam, cam_up)
+		check(near(b * n, to_cam), "detail faces the camera %s" % [c])
+		var screen_up := (cam_up - to_cam * cam_up.dot(to_cam)).normalized()
+		check(near(b * u, screen_up), "detail reads upright %s" % [c])
+		check(absf(b.determinant() - 1.0) < 0.001, "no mirroring %s" % [c])
+		check(b.is_conformal(), "pure rotation %s" % [c])
+	# the label really faces down: the engraving must sit below the bottom plate
+	var box: Node3D = Shop.make_music_box(false)
+	var lbl: Label3D = null
+	for ch in box.get_children():
+		if ch is Label3D and ch.text == "ПРОБАЧ":
+			lbl = ch
+	check(lbl != null, "engraving exists")
+	if lbl:
+		check(near(lbl.transform.basis.z, Vector3(0, -1, 0)), "engraving faces down")
+		check(near(lbl.transform.basis.y, Vector3(0, 0, 1)), "engraving up is +Z (matches spot 'up')")
+		check(lbl.position.y < -0.0785, "engraving clear of the bottom plate (no z-fighting)")
+	box.free()
+
+
+# ------------------------------------------------------------------ first person
+
+func release_all_actions() -> void:
+	for a in ["move_up", "move_down", "strafe_left", "strafe_right", "turn_left", "turn_right", "look_up", "look_down"]:
+		Input.action_release(a)
+
+
+func test_first_person() -> void:
+	var shop := Shop.new()
+	root.add_child(shop)
+	await process_frame
+	var roam := ShopRoam.new()
+	roam.shop = shop
+	roam.touch = TouchControls.new()
+	var d := 0.25
+
+	# forward: yaw 0 looks along -Z
+	roam.pos = Vector2(0, 1.2)
+	roam.yaw = 0.0
+	Input.action_press("move_up")
+	roam.step(d)
+	release_all_actions()
+	check(roam.pos.y < 1.2 - 0.3 and absf(roam.pos.x) < 0.001, "W walks forward (%s)" % roam.pos)
+	check(near(shop.cam.global_position, Vector3(roam.pos.x, shop.cam.global_position.y, roam.pos.y)), "camera follows the player")
+
+	# strafe right: moves +X, does not turn
+	roam.pos = Vector2(0, 1.2)
+	roam.yaw = 0.0
+	Input.action_press("strafe_right")
+	roam.step(d)
+	release_all_actions()
+	check(roam.pos.x > 0.3 and absf(roam.yaw) < 0.0001, "D strafes right without turning (%s, yaw %f)" % [roam.pos, roam.yaw])
+
+	# strafe follows the view: facing +X (yaw -PI/2), strafe right goes +Z
+	roam.pos = Vector2(0, 1.2)
+	roam.yaw = -PI / 2
+	Input.action_press("strafe_right")
+	roam.step(0.1)
+	release_all_actions()
+	check(roam.pos.y > 1.2 + 0.1 and absf(roam.pos.x) < 0.001, "strafe is relative to the view (%s)" % roam.pos)
+
+	# turning with arrows: right arrow turns right (yaw decreases), no movement
+	roam.pos = Vector2(0, 1.2)
+	roam.yaw = 0.0
+	Input.action_press("turn_right")
+	roam.step(d)
+	release_all_actions()
+	check(roam.yaw < -0.3 and roam.pos == Vector2(0, 1.2), "right arrow turns right in place")
+
+	# diagonal is not faster than straight
+	roam.pos = Vector2(0, 1.2)
+	roam.yaw = 0.0
+	Input.action_press("move_up")
+	Input.action_press("strafe_right")
+	roam.step(0.1)
+	release_all_actions()
+	check(roam.pos.distance_to(Vector2(0, 1.2)) <= ShopRoam.SPEED * 0.1 + 0.001, "diagonal speed capped")
+
+	# mouse look: right = turn right, down = look down, pitch clamped, yaw wrapped
+	roam.yaw = 0.0
+	roam.pitch = 0.0
+	roam.look(Vector2(0.2, 0.1))
+	check(roam.yaw < 0.0 and roam.pitch < 0.0, "mouse right/down turns right/down")
+	roam.look(Vector2(0, 50))
+	check(is_equal_approx(roam.pitch, ShopRoam.PITCH_MIN), "pitch clamped down")
+	roam.look(Vector2(0, -50))
+	check(is_equal_approx(roam.pitch, ShopRoam.PITCH_MAX), "pitch clamped up")
+	for i in 40:
+		roam.look(Vector2(1.0, 0))
+	check(absf(roam.yaw) <= PI + 0.0001, "yaw stays wrapped")
+
+	# touch stick: same mapping as keys
+	roam.use_touch = true
+	roam.touch.stick_vec = Vector2(1, 0)
+	check(roam.move_input() == Vector2(1, 0), "touch stick right = strafe right")
+	roam.touch.stick_vec = Vector2(0, -1)
+	check(roam.move_input() == Vector2(0, 1), "touch stick up = forward")
+	roam.touch.stick_vec = Vector2.ZERO
+	roam.use_touch = false
+
+	# walls: can't walk into the counter or out of the room
+	var p := roam._resolve(Vector2(0.0, 0.0))
+	check(p.y >= 0.46 + ShopRoam.RADIUS - 0.001 or p.y <= -0.36 - ShopRoam.RADIUS + 0.001, "pushed out of the counter (%s)" % p)
+	p = roam._resolve(Vector2(10, 10))
+	check(p.x <= 3.5 and p.y <= 1.85, "kept inside the shop (%s)" % p)
+
+	roam.touch.free()
+	roam.free()
+	shop.queue_free()
+	await process_frame

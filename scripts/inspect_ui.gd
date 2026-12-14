@@ -98,7 +98,7 @@ func start(hotspots: Array) -> void:
 		add_child(m)
 		var idx := spots.size()
 		m.hit.connect(func(): _reveal(idx))
-		spots.append({"local": h.local, "normal": h.normal, "text": h.text, "found": false, "marker": m})
+		spots.append({"local": h.local, "normal": h.normal, "up": h.get("up", Vector3.UP), "text": h.text, "found": false, "marker": m})
 	_refresh()
 	visible = true
 	await done
@@ -123,12 +123,40 @@ func _reveal(i: int) -> void:
 		return
 	busy = true
 	sfx.play("tick", -4.0, 0.7)
+	await _face(spots[i])
 	await dlg.say("", spots[i].text)
 	dlg.hide_box()
 	spots[i].found = true
 	spots[i].marker.found = true
 	_refresh()
 	busy = false
+
+
+## Turn the item so the detail faces the camera squarely and reads upright
+## (otherwise the engraving on the bottom can end up upside down or skewed).
+func _face(s: Dictionary) -> void:
+	var it := shop.item
+	var to_cam := shop.cam.global_position - it.global_position
+	var sc := it.global_basis.get_scale()
+	var q0 := it.global_basis.get_rotation_quaternion()
+	var q1 := facing_basis(s.normal, s.up, to_cam, shop.cam.global_basis.y).get_rotation_quaternion()
+	if q0.angle_to(q1) < 0.05:
+		return
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		it.global_basis = Basis(q0.slerp(q1, t)) * Basis.from_scale(sc), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
+## Item rotation that points local `normal` at the camera and local `up` to screen-up.
+static func facing_basis(normal: Vector3, up: Vector3, to_cam: Vector3, cam_up: Vector3) -> Basis:
+	var n := normal.normalized()
+	var u := (up - n * up.dot(n)).normalized()
+	var local := Basis(u.cross(n).normalized(), u, n)
+	var z := to_cam.normalized()
+	var y := (cam_up - z * cam_up.dot(z)).normalized()
+	var world := Basis(y.cross(z).normalized(), y, z)
+	return world * local.transposed()
 
 
 func _rot(yaw: float, pitch: float) -> void:

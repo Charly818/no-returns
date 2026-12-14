@@ -81,7 +81,7 @@ class Hud:
 		keys.offset_left = 40
 		keys.offset_top = -48
 		keys.offset_right = 1100
-		keys.text = "W/S — крок   ·   A/D або миша — поворот   ·   E — роздивитися"
+		keys.text = "WASD — хода   ·   миша / ←→ — огляд (клік — захопити, Esc — відпустити)   ·   E — роздивитися"
 
 	func _lbl(fs: int, c: Color) -> Label:
 		var l := Label.new()
@@ -170,34 +170,77 @@ func _build_spots() -> void:
 
 # ----------------------------------------------------------------- movement
 
+const MOUSE_SENS := 0.0035
+const DRAG_SENS := 0.006
+const TURN_SPEED := 1.9
+const PAD_PITCH_SPEED := 1.4
+const PITCH_MIN := -0.9
+const PITCH_MAX := 0.55
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if busy or done or use_touch:
 		return
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = e.pressed
-	elif e is InputEventMouseMotion and _dragging:
-		yaw -= e.relative.x * 0.006
-		pitch = clampf(pitch - e.relative.y * 0.005, -0.9, 0.55)
+		# first click grabs the mouse for free look (Esc lets it go)
+		if e.pressed and not captured:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventMouseMotion and (captured or _dragging):
+		look(e.relative * (MOUSE_SENS if captured else DRAG_SENS))
+	elif e.is_action_pressed("ui_cancel") and captured:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_viewport().set_input_as_handled()
+
+
+## Turn the view by a screen-space delta in radians (x: yaw, y: pitch).
+func look(d: Vector2) -> void:
+	yaw = wrapf(yaw - d.x, -PI, PI)
+	pitch = clampf(pitch - d.y, PITCH_MIN, PITCH_MAX)
+
+
+## Movement intent from the current input: x = strafe (right +), y = forward (+).
+func move_input() -> Vector2:
+	if use_touch and touch and touch.stick_vec.length() > 0.15:
+		return Vector2(touch.stick_vec.x, -touch.stick_vec.y)
+	return Vector2(Input.get_axis("strafe_left", "strafe_right"), -Input.get_axis("move_up", "move_down"))
+
+
+func _release_mouse() -> void:
+	_dragging = false
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _process(delta: float) -> void:
 	if done:
+		_release_mouse()
 		return
 	_update_audio()
 	if busy:
+		# close-ups, dialogue and papers need the cursor
+		_release_mouse()
 		return
 	elapsed += delta
-	var fwd := 0.0
-	var strafe := 0.0
-	if use_touch and touch.stick_vec.length() > 0.15:
-		fwd = -touch.stick_vec.y
-		strafe = touch.stick_vec.x
-	else:
-		fwd = -Input.get_axis("move_up", "move_down")
-		yaw -= Input.get_axis("move_left", "move_right") * 1.9 * delta
-	if touch.look_delta != Vector2.ZERO:
-		yaw -= touch.look_delta.x * 0.006
-		pitch = clampf(pitch - touch.look_delta.y * 0.005, -0.9, 0.55)
+	step(delta)
+	_pick_target()
+	_timed_events()
+	if current and Input.is_action_just_pressed("interact"):
+		_interact(current)
+	elif elapsed >= ROAM_TIME:
+		_finish("time")
+
+
+## One frame of first-person movement and turning (split out for tests).
+func step(delta: float) -> void:
+	var mv := move_input()
+	var fwd := mv.y
+	var strafe := mv.x
+	look(Vector2(Input.get_axis("turn_left", "turn_right") * TURN_SPEED * delta,
+		Input.get_axis("look_up", "look_down") * PAD_PITCH_SPEED * delta))
+	if touch and touch.look_delta != Vector2.ZERO:
+		look(touch.look_delta * DRAG_SENS)
 		touch.look_delta = Vector2.ZERO
 	var f := Vector2(-sin(yaw), -cos(yaw))
 	var r := Vector2(cos(yaw), -sin(yaw))
@@ -210,14 +253,9 @@ func _process(delta: float) -> void:
 		var stp := int(_bob / PI)
 		if stp != _last_step:
 			_last_step = stp
-			sfx.play("step", -20.0, randf_range(0.85, 1.05))
+			if sfx:
+				sfx.play("step", -20.0, randf_range(0.85, 1.05))
 	_apply_cam()
-	_pick_target()
-	_timed_events()
-	if current and Input.is_action_just_pressed("interact"):
-		_interact(current)
-	elif elapsed >= ROAM_TIME:
-		_finish("time")
 
 
 func _apply_cam() -> void:

@@ -664,7 +664,7 @@ func _nightstand() -> void:
 	if pick == 0:
 		unjam = 0.0
 		while unjam < 1.0:
-			if Input.is_action_pressed("wind") or Input.is_action_pressed("interact"):
+			if Input.is_action_pressed("wind"):
 				unjam = minf(1.0, unjam + get_process_delta_time() / 2.4)
 				_wind_tick -= get_process_delta_time()
 				if _wind_tick <= 0.0:

@@ -317,7 +317,7 @@ static func make_music_box(jammed: bool) -> Node3D:
 	wing.rotation.x = 0.0 if not jammed else 0.5
 	if jammed:
 		key.rotation.z = 0.25
-	var engraving := Gfx.label(b, "ПРОБАЧ", Vector3(0, -0.0775, 0), 0.0009, Color(0.85, 0.72, 0.55), 48)
+	var engraving := Gfx.label(b, "ПРОБАЧ", Vector3(0, -0.079, 0), 0.0009, Color(0.85, 0.72, 0.55), 48)
 	engraving.rotation.x = PI / 2
 	engraving.double_sided = true
 	# inside: the comb, the cylinder and a tiny dancing girl
