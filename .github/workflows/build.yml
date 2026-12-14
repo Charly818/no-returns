@@ -14,6 +14,27 @@ env:
   GODOT_VERSION: "4.7.1"
 
 jobs:
+  tests:
+    name: Tests (headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-bin
+
+      - name: Install Godot
+        run: tools/ci_install_godot.sh
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Run tests
+        run: godot --headless --path . --script res://tools/tests.gd
+
   web:
     name: Web
     runs-on: ubuntu-latest
