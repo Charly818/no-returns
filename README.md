@@ -93,6 +93,28 @@ godot --headless --path . --export-release iOS build/ios/NoReturns.xcodeproj
 open build/ios/NoReturns.xcodeproj   # у Xcode: Signing & Capabilities → свій Team
 ```
 
+### TestFlight без Mac
+
+Збирає й завантажує macOS-раннер GitHub. Сертифікат і профіль Xcode створює сам через API key
+(cloud signing), тож Mac не потрібен. Усе нижче робиться з браузера, навіть із телефона:
+
+1. **Apple Developer Program** (99 $/рік): developer.apple.com → Account → Enroll.
+   Team ID видно в Account → Membership details.
+2. **Bundle ID**: Certificates, IDs & Profiles → Identifiers → «+» → App IDs → App,
+   Explicit, напр. `ua.<щось-твоє>.noreturns`.
+3. **Застосунок в App Store Connect**: appstoreconnect.apple.com → Apps → «+» → New App,
+   обрати цей Bundle ID.
+4. **API key**: App Store Connect → Users and Access → Integrations → App Store Connect API →
+   Team Keys → «+», роль **Admin** (потрібна для створення сертифіката). Записати Key ID та
+   Issuer ID, завантажити `AuthKey_XXXX.p8` (качається лише раз).
+5. **GitHub** → репозиторій → Settings → Secrets and variables → Actions:
+   - Secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (увесь текст .p8,
+     разом із рядками `-----BEGIN/END PRIVATE KEY-----`);
+   - Variables: `IOS_BUNDLE_ID` (той самий, що в п. 2).
+6. Actions → **Build** → Run workflow. Job «iOS → TestFlight» збере білд (номер = номер запуску)
+   і завантажить його. Приблизно за 10–30 хв після обробки білд з'явиться в TestFlight;
+   себе додати як тестера в App Store Connect → TestFlight → Internal Testing.
+
 ### Секрети для підпису (Settings → Secrets and variables → Actions)
 
 Додавайте лише в налаштуваннях репозиторію, не в код і не в чат.
