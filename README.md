@@ -37,3 +37,70 @@ python3 tools/pack_web.py build/web build/pub "Поверненню не під�
 ```
 
 `pack_web.py` ділить рушій на частини до 20 МБ і додає власний завантажувач.
+
+## Мобільні збірки
+
+Пресети в `export_presets.cfg`: **Android** (arm64-v8a, GL Compatibility, альбомна орієнтація,
+без gradle) та **iOS** (лише Xcode-проєкт, без підпису). Ключів і сертифікатів у репозиторії
+немає — підпис тільки через змінні середовища / секрети GitHub.
+
+### CI
+
+`.github/workflows/build.yml` на кожен push у `main`/`mobile-builds` і на PR збирає:
+
+| Job | Runner | Артефакт |
+|---|---|---|
+| Web | ubuntu | `web` — готова до викладання папка (`pack_web.py`) |
+| Android | ubuntu | `android` — debug APK (debug keystore генерується в CI) |
+| iOS | macos | `ios-xcode-project` — непідписаний Xcode-проєкт (+ пробна компіляція без підпису) |
+
+Godot і потрібні шаблони ставить `tools/ci_install_godot.sh` (кешується між запусками).
+
+### Android локально
+
+Потрібні Godot 4.7.1 + шаблони, JDK 17+ і Android SDK з `platform-tools` та `build-tools`
+(Godot шукає SDK за шляхом з Editor Settings, за замовчуванням `~/Android/Sdk`).
+
+```
+tools/ci_install_godot.sh 'android_*'
+keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey \
+  -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=/tmp/debug.keystore
+export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+godot --headless --path . --export-debug Android build/android/no-returns.apk
+adb install -r build/android/no-returns.apk
+```
+
+`package/unique_name` зараз плейсхолдер `com.example.noreturns` — перед публікацією
+замініть на свій (і в iOS `application/bundle_identifier`).
+
+### iOS локально
+
+Xcode-проєкт експортується навіть на Linux, але зібрати й підписати `.ipa` можна лише на macOS:
+
+```
+tools/ci_install_godot.sh 'ios.zip'
+godot --headless --path . --export-release iOS build/ios/NoReturns.xcodeproj
+open build/ios/NoReturns.xcodeproj   # у Xcode: Signing & Capabilities → свій Team
+```
+
+### Секрети для підпису (Settings → Secrets and variables → Actions)
+
+Додавайте лише в налаштуваннях репозиторію, не в код і не в чат.
+
+Android release (необов'язково; якщо задано — CI додатково збирає release APK):
+
+- `ANDROID_KEYSTORE_BASE64` — upload/release keystore, `base64 -w0 release.keystore`
+- `ANDROID_KEYSTORE_ALIAS` — alias ключа
+- `ANDROID_KEYSTORE_PASSWORD` — пароль
+
+iOS (потрібен Apple Developer Program):
+
+- `APPLE_TEAM_ID` — 10-символьний Team ID; CI підставляє його замість `XXXXXXXXXX` у пресеті
+- для повного підпису й `.ipa` в CI додатково знадобляться:
+  `IOS_DIST_CERT_P12_BASE64` + `IOS_DIST_CERT_PASSWORD` (сертифікат Apple Distribution),
+  `IOS_PROVISIONING_PROFILE_BASE64` (App Store / Ad Hoc профіль для bundle id),
+  і за бажанням `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_KEY_BASE64` для завантаження в TestFlight.
+  Кроки імпорту сертифіката в keychain і `xcodebuild archive/-exportArchive` у workflow ще не додані —
+  їх варто дописати, коли секрети будуть.
