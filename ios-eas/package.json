@@ -1,0 +1,6 @@
+{
+  "name": "no-returns-ios",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thin EAS wrapper: CI exports the Godot Xcode project into ios/ and EAS signs + submits it."
+}

@@ -93,27 +93,19 @@ godot --headless --path . --export-release iOS build/ios/NoReturns.xcodeproj
 open build/ios/NoReturns.xcodeproj   # у Xcode: Signing & Capabilities → свій Team
 ```
 
-### TestFlight без Mac
+### TestFlight без Mac (через Expo EAS)
 
-Збирає й завантажує macOS-раннер GitHub. Сертифікат і профіль Xcode створює сам через API key
-(cloud signing), тож Mac не потрібен. Усе нижче робиться з браузера, навіть із телефона:
+Підпис і завантаження йдуть через EAS — тими ж Apple-креденшлами, що й інші застосунки
+акаунта Expo `ch4r1y`. Mac не потрібен, ключі Apple в GitHub не потрібні.
 
-1. **Apple Developer Program** (99 $/рік): developer.apple.com → Account → Enroll.
-   Team ID видно в Account → Membership details.
-2. **Bundle ID**: Certificates, IDs & Profiles → Identifiers → «+» → App IDs → App,
-   Explicit, напр. `ua.<щось-твоє>.noreturns`.
-3. **Застосунок в App Store Connect**: appstoreconnect.apple.com → Apps → «+» → New App,
-   обрати цей Bundle ID.
-4. **API key**: App Store Connect → Users and Access → Integrations → App Store Connect API →
-   Team Keys → «+», роль **Admin** (потрібна для створення сертифіката). Записати Key ID та
-   Issuer ID, завантажити `AuthKey_XXXX.p8` (качається лише раз).
-5. **GitHub** → репозиторій → Settings → Secrets and variables → Actions:
-   - Secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (увесь текст .p8,
-     разом із рядками `-----BEGIN/END PRIVATE KEY-----`);
-   - Variables: `IOS_BUNDLE_ID` (той самий, що в п. 2).
-6. Actions → **Build** → Run workflow. Job «iOS → TestFlight» збере білд (номер = номер запуску)
-   і завантажить його. Приблизно за 10–30 хв після обробки білд з'явиться в TestFlight;
-   себе додати як тестера в App Store Connect → TestFlight → Internal Testing.
+1. expo.dev → Account Settings → Access Tokens → Create token.
+2. GitHub → цей репозиторій → Settings → Secrets and variables → Actions → New secret:
+   `EXPO_TOKEN` = токен із п. 1.
+3. Actions → **Build** → Run workflow. Job «iOS → TestFlight (EAS)» експортує Xcode-проєкт Godot
+   у `ios-eas/ios/`, підписує через EAS і завантажує в TestFlight (Bundle ID `com.ch4r1y.noreturns`).
+
+Якщо EAS попросить створити застосунок в App Store Connect — створити його вручну
+(Apps → «+» → New App, Bundle ID `com.ch4r1y.noreturns`) і запустити ще раз.
 
 ### Секрети для підпису (Settings → Secrets and variables → Actions)
 
@@ -125,12 +117,4 @@ Android release (необов'язково; якщо задано — CI дод�
 - `ANDROID_KEYSTORE_ALIAS` — alias ключа
 - `ANDROID_KEYSTORE_PASSWORD` — пароль
 
-iOS (потрібен Apple Developer Program):
-
-- `APPLE_TEAM_ID` — 10-символьний Team ID; CI підставляє його замість `XXXXXXXXXX` у пресеті
-- для повного підпису й `.ipa` в CI додатково знадобляться:
-  `IOS_DIST_CERT_P12_BASE64` + `IOS_DIST_CERT_PASSWORD` (сертифікат Apple Distribution),
-  `IOS_PROVISIONING_PROFILE_BASE64` (App Store / Ad Hoc профіль для bundle id),
-  і за бажанням `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_KEY_BASE64` для завантаження в TestFlight.
-  Кроки імпорту сертифіката в keychain і `xcodebuild archive/-exportArchive` у workflow ще не додані —
-  їх варто дописати, коли секрети будуть.
+iOS: лише `EXPO_TOKEN` (див. «TestFlight без Mac» вище).

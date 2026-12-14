@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Поверненню не підлягає",
+    "slug": "no-returns",
+    "owner": "ch4r1y",
+    "version": "0.1.0",
+    "orientation": "landscape",
+    "ios": {
+      "bundleIdentifier": "com.ch4r1y.noreturns",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false }
+    }
+  }
+}
