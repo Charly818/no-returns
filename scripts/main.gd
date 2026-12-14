@@ -31,6 +31,7 @@ var card_btn: Button
 var sfx: Sfx
 var shop: Shop
 var mem: MemoryBox
+var roam: ShopRoam
 var use_touch := false
 var args := {}
 var result := {}
@@ -191,6 +192,9 @@ func _input(e: InputEvent) -> void:
 		if mem:
 			mem.use_touch = true
 			touch.visible = not paper.visible and not lock.visible
+		if roam and not roam.done:
+			roam.use_touch = true
+			touch.visible = true
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -353,6 +357,7 @@ func night_one() -> void:
 		await talk("Листоноша", "postman", ["Не дякуйте. Таку пошту краще не отримувати."])
 	sfx.play("paper", -2.0)
 	await paper.show_letter(["Власнику крамниці.", "Мрякове, вул. Туманна, 3.", "", "", "Не купуй скриньку."])
+	shop.curios.letter.visible = true
 	await talk("Листоноша", "postman", ["Ну, я пішов. Не засиджуйтеся до ранку.", "...Хоча ранку тут давно ніхто не бачив."])
 	await shop.customer_leave()
 	await think(["Скриньку?.."])
@@ -452,12 +457,13 @@ func return_phase() -> void:
 	await shop.customer_leave()
 	await shop.move_item_to_shelf()
 	await think(["Ще одна річ на полиці.", "Товар поверненню не підлягає."])
-	await wait(1.2)
+	var how := await roam_phase()
 	var deaths: int = result.get("deaths", 0)
 	var stat := "Музика стихала у спогаді: %d раз(и)." % deaths if deaths > 0 else "Ви жодного разу не дали музиці стихнути."
 	if unjammed:
 		shop.show_girl_at_door(true)
 		shop.set_cam_view("door")
+		await wait(0.6)
 		await shop.open_door()
 		await wait(1.0)
 		await talk("Дівчинка", "girl", ["...Ви чуєте?", "Хтось грає мою пісню."])
@@ -465,12 +471,45 @@ func return_phase() -> void:
 		sfx.box_stop()
 		await end_screen("Скринька заграла знову. Хтось прийшов на звук.", stat)
 	else:
-		await wait(1.0)
+		await wait(0.6)
 		sfx.play("bell", -4.0)
 		shop._swing_bell()
-		await think(["Дзвоник над дверима. Але за склом — тільки туман."])
+		if how == "door":
+			await think(["Я вже взявся за ключ, коли над дверима дзенькнув дзвоник.", "Але за склом тільки туман."])
+		else:
+			await think(["Дзвоник над дверима. Але за склом тільки туман."])
 		await dive_out()
 		await end_screen("Скринька мовчить. Ніхто не прийшов.", stat)
+
+
+## Free walk around the shop before dawn. Returns "door" (closed early) or "time".
+func roam_phase() -> String:
+	await tween_post("darken", 0.0, 1.0, 0.6)
+	roam = ShopRoam.new()
+	roam.main = self
+	roam.shop = shop
+	roam.sfx = sfx
+	roam.dlg = dlg
+	roam.paper = paper
+	roam.inspect = inspect
+	roam.touch = touch
+	roam.hud_root = hud_root
+	roam.use_touch = use_touch
+	roam.unjammed = result.get("unjammed", false)
+	add_child(roam)
+	roam.begin()
+	inspect.shop = shop
+	await tween_post("darken", 1.0, 0.0, 0.8)
+	await think(["До світанку ще є час.", "Можна пройтися крамницею. Подивитися, що в мене назбиралося."])
+	roam.busy = false
+	var how: String = await roam.finished
+	await tween_post("darken", 0.0, 1.0, 0.7)
+	roam.end_roam()
+	roam.queue_free()
+	roam = null
+	sfx.box_volume = -9.0
+	await tween_post("darken", 1.0, 0.0, 0.7)
+	return how
 
 
 func end_screen(sub: String, stat: String) -> void:

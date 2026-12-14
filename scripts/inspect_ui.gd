@@ -111,6 +111,7 @@ func _refresh() -> void:
 		if s.found:
 			n += 1
 	counter.text = "Деталі: %d / %d" % [n, spots.size()]
+	counter.visible = not spots.is_empty()
 	done_btn.visible = n == spots.size()
 	if done_btn.visible:
 		done_btn.grab_focus.call_deferred()
@@ -131,8 +132,10 @@ func _reveal(i: int) -> void:
 
 
 func _rot(yaw: float, pitch: float) -> void:
-	shop.item.global_rotate(Vector3.UP, yaw)
-	shop.item.global_rotate(Vector3.RIGHT, pitch)
+	# turn around the camera's own axes, so dragging feels the same from any viewpoint
+	var b := shop.cam.global_basis
+	shop.item.global_rotate(b.y.normalized(), yaw)
+	shop.item.global_rotate(b.x.normalized(), pitch)
 
 
 func _process(delta: float) -> void:

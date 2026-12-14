@@ -19,6 +19,13 @@ var flicker := 1.0
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var girl_outside: Node3D
+## First-person walk after the last visitor: ShopRoam drives the camera then.
+var roaming := false
+var dim := 1.0
+var curios := {}
+
+## Shelf places kept free of random clutter: the box and the curios stand here.
+const RESERVED := [Vector3(-3.12, 1.33, -2.3), Vector3(-3.12, 1.33, -4.3), Vector3(3.15, 0.75, -2.7), Vector3(3.15, 1.33, -4.5)]
 
 const WOOD := Color(0.3, 0.18, 0.1)
 const WOOD_DARK := Color(0.18, 0.1, 0.06)
@@ -33,6 +40,7 @@ func _ready() -> void:
 	_build_door()
 	_build_counter()
 	_build_shelves()
+	_build_curios()
 	cam = Camera3D.new()
 	cam.fov = 62
 	add_child(cam)
@@ -216,9 +224,69 @@ func _build_shelves() -> void:
 		for lv in 5:
 			var x := -2.05
 			while x < 2.1:
-				if _rng.randf() < 0.75:
-					_shelf_item(unit, Vector3(x, 0.17 + lv * 0.58, 0.0))
+				var lp := Vector3(x, 0.17 + lv * 0.58, 0.0)
+				if _rng.randf() < 0.75 and not _reserved(unit.transform * lp):
+					_shelf_item(unit, lp)
 				x += _rng.randf_range(0.32, 0.5)
+
+
+func _reserved(wp: Vector3) -> bool:
+	for r in RESERVED:
+		if absf(wp.y - r.y) < 0.3 and Vector2(wp.x, wp.z).distance_to(Vector2(r.x, r.z)) < 0.42:
+			return true
+	return false
+
+
+## Things on the shelves that belong to nights still to come. Each faces +Z before it is turned to the room.
+func _build_curios() -> void:
+	# a wedding ring in a velvet box
+	var ring := Node3D.new()
+	Gfx.box(ring, Vector3(0.09, 0.05, 0.09), Vector3(0, 0.025, 0), Color(0.28, 0.05, 0.07))
+	var lid := Gfx.box(ring, Vector3(0.09, 0.05, 0.012), Vector3(0, 0.075, -0.045), Color(0.28, 0.05, 0.07))
+	lid.rotation.x = -0.25
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.014
+	tm.outer_radius = 0.02
+	tm.rings = 10
+	tm.ring_segments = 6
+	var band := Gfx.mi(ring, tm, Vector3(0, 0.07, 0.005), Color(0.85, 0.66, 0.3), 0.15)
+	band.rotation.x = PI / 2
+	_curio("ring", ring, Vector3(-3.12, 1.33, -4.3), PI / 2)
+	# a radio with a cut cord
+	var radio := Node3D.new()
+	Gfx.box(radio, Vector3(0.42, 0.26, 0.2), Vector3(0, 0.13, 0), Color(0.3, 0.17, 0.09))
+	Gfx.box(radio, Vector3(0.2, 0.18, 0.01), Vector3(-0.08, 0.13, 0.1), Color(0.62, 0.55, 0.42))
+	Gfx.box(radio, Vector3(0.14, 0.06, 0.01), Vector3(0.12, 0.17, 0.1), Color(0.85, 0.8, 0.62), false, 0.2)
+	Gfx.box(radio, Vector3(0.004, 0.05, 0.012), Vector3(0.1, 0.17, 0.105), Color(0.7, 0.1, 0.08))
+	for x in [0.08, 0.16]:
+		var k := Gfx.cyl(radio, 0.022, 0.022, 0.02, Vector3(x, 0.07, 0.11), Color(0.12, 0.08, 0.05), 8)
+		k.rotation.x = PI / 2
+	Gfx.cyl(radio, 0.005, 0.005, 0.25, Vector3(0.2, 0.01, -0.12), Color(0.08, 0.08, 0.08), 4).rotation.z = 1.3
+	_curio("radio", radio, Vector3(3.15, 0.75, -2.7), -PI / 2)
+	# a camera with one frame left
+	var camera := Node3D.new()
+	Gfx.box(camera, Vector3(0.17, 0.1, 0.07), Vector3(0, 0.05, 0), Color(0.1, 0.09, 0.08))
+	Gfx.box(camera, Vector3(0.17, 0.02, 0.072), Vector3(0, 0.035, 0), Color(0.45, 0.42, 0.38))
+	var lens := Gfx.cyl(camera, 0.032, 0.036, 0.06, Vector3(0, 0.05, 0.06), Color(0.06, 0.06, 0.06), 10)
+	lens.rotation.x = PI / 2
+	var glass := Gfx.cyl(camera, 0.022, 0.022, 0.004, Vector3(0, 0.05, 0.091), Color(0.3, 0.32, 0.4), 10, 0.3)
+	glass.rotation.x = PI / 2
+	Gfx.box(camera, Vector3(0.05, 0.03, 0.04), Vector3(0, 0.115, -0.005), Color(0.1, 0.09, 0.08))
+	Gfx.box(camera, Vector3(0.03, 0.02, 0.004), Vector3(-0.055, 0.075, 0.036), Color(0.9, 0.9, 0.85), false, 0.4)
+	_curio("camera", camera, Vector3(3.15, 1.33, -4.5), -PI / 2)
+	# the postman's letter, left on the counter
+	var letter := Node3D.new()
+	Gfx.box(letter, Vector3(0.21, 0.004, 0.15), Vector3.ZERO, Color(0.86, 0.82, 0.72))
+	Gfx.box(letter, Vector3(0.06, 0.005, 0.04), Vector3(0.06, 0.0, -0.04), Color(0.5, 0.12, 0.1))
+	_curio("letter", letter, Vector3(-0.45, 1.062, 0.25), 0.3)
+	letter.visible = false
+
+
+func _curio(id: String, n: Node3D, at: Vector3, rot_y: float) -> void:
+	add_child(n)
+	n.position = at
+	n.rotation.y = rot_y
+	curios[id] = n
 
 
 ## The music box. Origin at its centre; front faces +Z (towards whoever holds it).
@@ -269,16 +337,23 @@ func _process(delta: float) -> void:
 	flicker = 1.0
 	if _rng.randf() < 0.012:
 		flicker = _rng.randf_range(0.2, 0.7)
-	lamp.light_energy = lerpf(lamp.light_energy, 3.2 * flicker, 0.5)
+	lamp.light_energy = lerpf(lamp.light_energy, 3.2 * flicker * dim, 0.5)
 	lamp_rig.rotation.z = sin(_t * 0.7) * 0.03
 	lamp_rig.rotation.x = sin(_t * 0.53) * 0.02
 	for c in clocks:
 		var sec: Node3D = c.get_node("Sec")
 		sec.rotation.z = -deg_to_rad(54.0) + (0.0 if fmod(_t, 1.0) < 0.85 else -0.05)
+	if roaming:
+		_spin_figure(delta)
+		return
 	var target := cam_target
 	if sway > 0.0:
 		target = target.translated_local(Vector3(sin(_t * 0.4) * 0.015, sin(_t * 0.6) * 0.01, 0) * sway)
 	cam.transform = cam.transform.interpolate_with(target, minf(1.0, delta * 3.0))
+	_spin_figure(delta)
+
+
+func _spin_figure(delta: float) -> void:
 	if item and item.has_meta("playing") and item.get_meta("playing"):
 		var fig: Node3D = item.get_node_or_null("Figure")
 		if fig:

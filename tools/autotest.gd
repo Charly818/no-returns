@@ -7,6 +7,8 @@ var shots := ""
 var taken := {}
 var plan: Array = ["d4", "box", "d1", "d2", "d3", "nursery", "ENTER", "bed", "window", "stand"]
 var plan_i := 0
+var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "mirror", "door"]
+var roam_i := 0
 var busy := false
 var t := 0.0
 var choice := 0
@@ -66,6 +68,8 @@ func _step() -> void:
 		await get_tree().create_timer(2.0).timeout
 		return
 	if main.inspect.visible and not main.inspect.busy and dlg.mode == DialogueUI.Mode.HIDDEN:
+		if main.roam:
+			await snap_once("roam_closeup_%d" % main.roam.seen.size())
 		await snap_once("inspect")
 		for i in main.inspect.spots.size():
 			if not main.inspect.spots[i].found:
@@ -90,6 +94,10 @@ func _step() -> void:
 		_log("choose %d of %d" % [pick, n])
 		dlg._pick(pick)
 		return
+	var roam: ShopRoam = main.roam
+	if roam and not roam.busy and not roam.done:
+		await _play_roam(roam)
+		return
 	var mem: MemoryBox = main.mem
 	if mem and mem.unjam >= 0.0:
 		Input.action_press("wind")
@@ -102,6 +110,28 @@ func _step() -> void:
 		await snap_once("mem_vision")
 	if mem and not mem.busy and not mem.done:
 		await _play_memory(mem)
+
+
+func _play_roam(roam: ShopRoam) -> void:
+	if not taken.has("roam_start"):
+		await get_tree().create_timer(0.3).timeout
+		await snap_once("roam_start")
+		# a short real walk: out from behind the counter
+		Input.action_press("move_up")
+		await get_tree().create_timer(0.4 * Engine.time_scale).timeout
+		Input.action_release("move_up")
+		await snap_once("roam_walk")
+		_log("roam walk: pos=%s" % roam.pos)
+	if roam_i >= roam_plan.size():
+		return
+	var id: String = roam_plan[roam_i]
+	roam_i += 1
+	var s: Dictionary = roam.debug_face(id)
+	await get_tree().create_timer(0.3).timeout
+	roam._pick_target()
+	_log("roam at %s, target=%s" % [id, roam.current.id if roam.current else "none"])
+	await snap_once("roam_" + id)
+	roam._interact(s)
 
 
 func _play_memory(mem: MemoryBox) -> void:
