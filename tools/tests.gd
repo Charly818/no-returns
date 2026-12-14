@@ -31,6 +31,7 @@ func _init() -> void:
 	test_input_map()
 	test_facing_basis()
 	await test_first_person()
+	await test_touch()
 	print("tests: %d passed, %d failed" % [passed, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -193,4 +194,71 @@ func test_first_person() -> void:
 	roam.touch.free()
 	roam.free()
 	shop.queue_free()
+	await process_frame
+
+
+# ------------------------------------------------------------------ touch
+
+func touch_ev(idx: int, at: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.index = idx
+	e.position = at
+	e.pressed = pressed
+	return e
+
+
+func test_touch() -> void:
+	var t := TouchControls.new()
+	root.add_child(t)
+	await process_frame
+	# phone shapes in canvas units (720 high, stretch "expand"): 16:9, 20:9, 19.5:9
+	for sz in [Vector2(1280, 720), Vector2(1600, 720), Vector2(1560, 720)]:
+		t.size = sz
+		for ins in [[0, 0, 0, 0], [60, 0, 60, 30]]:
+			t.set_insets(ins[0], ins[1], ins[2], ins[3])
+			var safe := Rect2(ins[0], ins[1], sz.x - ins[0] - ins[2], sz.y - ins[1] - ins[3])
+			for b in t.buttons:
+				var c: Vector2 = t._center(b)
+				var r: float = b.r
+				check(safe.encloses(Rect2(c - Vector2(r, r), Vector2(r, r) * 2)), "%s inside safe area %s %s" % [b.label, sz, ins])
+			var a: Dictionary = t.buttons[0]
+			var w: Dictionary = t.buttons[1]
+			check(t._center(a).distance_to(t._center(w)) > (a.r + w.r) * 1.25, "button hit zones don't overlap %s" % [sz])
+			var h := t._stick_home()
+			check(safe.encloses(Rect2(h - Vector2(t.R, t.R), Vector2(t.R, t.R) * 2)), "stick inside safe area %s %s" % [sz, ins])
+			var font := ThemeDB.fallback_font
+			for b in t.buttons:
+				var lw := font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get("fs", t.font_size)).x
+				check(lw < b.r * 2 - 30, "label %s fits its button" % b.label)
+	t.size = Vector2(1600, 720)
+	t.set_insets(0, 0, 0, 0)
+	t.show_wind = true
+
+	# press ДІЯ -> interact held; release -> let go
+	var act: Dictionary = t.buttons[0]
+	t._input(touch_ev(1, t._center(act), true))
+	check(Input.is_action_pressed("interact"), "tap ДІЯ presses interact")
+	t._input(touch_ev(1, t._center(act), false))
+	check(not Input.is_action_pressed("interact"), "lifting finger releases interact")
+
+	# hold ЗАВЕСТИ, then the app loses focus -> nothing stays held
+	var wd: Dictionary = t.buttons[1]
+	t._input(touch_ev(2, t._center(wd), true))
+	check(Input.is_action_pressed("wind"), "ЗАВЕСТИ presses wind")
+	t._input(touch_ev(3, Vector2(200, 500), true))
+	var drag := InputEventScreenDrag.new()
+	drag.index = 3
+	drag.position = Vector2(400, 500)
+	t._input(drag)
+	check(t.stick_vec.x > 0.99, "stick follows the left thumb (%s)" % t.stick_vec)
+	check(Input.is_action_pressed("wind"), "wind still held while moving (multi-touch)")
+	t._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(not Input.is_action_pressed("wind") and t.stick_vec == Vector2.ZERO, "focus loss releases everything")
+
+	# hidden wind button can't be pressed (shop walk)
+	t.show_wind = false
+	t._input(touch_ev(4, t._center(wd), true))
+	check(not Input.is_action_pressed("wind"), "hidden ЗАВЕСТИ does nothing")
+	t.release_all()
+	t.queue_free()
 	await process_frame
