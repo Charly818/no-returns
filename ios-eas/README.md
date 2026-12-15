@@ -9,4 +9,4 @@ CI (`.github/workflows/ios-testflight.yml`, запуск вручну; збір�
 3. `eas build -p ios --local` — підпис сертифікатами з EAS;
 4. `eas submit -p ios` — завантаження в TestFlight.
 
-Потрібен лише секрет репозиторію `EXPO_TOKEN`.
+Потрібен лише секрет репозиторію `EXPO_TOKEN`; підпис готує `scripts/prepare-signing.mjs`.

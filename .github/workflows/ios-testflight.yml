@@ -36,6 +36,15 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Сертифікат і ключ App Store Connect беремо з акаунта Expo (ті самі, що в VeltroUp/Shiftbook),
+      # профіль для гри створюємо через API Apple. Іде першим, щоб падати одразу, а не після збірки.
+      - name: Prepare signing (from Expo account)
+        run: node scripts/prepare-signing.mjs signing
+
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -46,10 +55,6 @@ jobs:
         run: |
           xcodebuild -version
           v=$(xcodebuild -version | awk 'NR==1{print $2}'); [ "${v%%.*}" -ge 26 ] || { echo "::error::Потрібен Xcode 26+, а вибрано $v"; exit 1; }
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       - name: Cache Godot + templates
         uses: actions/cache@v4
@@ -93,8 +98,11 @@ jobs:
       - name: Build (local on this Mac, uses EAS credentials)
         run: npx -y eas-cli@latest build -p ios --profile production --local --non-interactive --output app.ipa
 
-      - name: Submit to TestFlight
-        run: npx -y eas-cli@latest submit -p ios --profile production --path app.ipa --non-interactive
+      - name: Upload to TestFlight
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp "$ASC_KEY_PATH" ~/.appstoreconnect/private_keys/
+          xcrun altool --upload-app --type ios --file app.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -102,3 +110,7 @@ jobs:
           name: no-returns-ipa
           path: ios-eas/app.ipa
           if-no-files-found: ignore
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf signing credentials.json ~/.appstoreconnect/private_keys

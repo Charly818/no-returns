@@ -1,3 +1,5 @@
 ios/
 node_modules/
 *.ipa
+signing/
+credentials.json

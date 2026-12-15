@@ -1,10 +1,19 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
     "production": {
       "autoIncrement": true,
-      "ios": { "scheme": "NoReturns", "buildConfiguration": "Release" }
+      "ios": {
+        "scheme": "NoReturns",
+        "buildConfiguration": "Release"
+      },
+      "credentialsSource": "local"
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {}
+  }
 }

@@ -1,4 +1,7 @@
 # EAS (no-VCS mode) uses .gitignore unless this file exists.
-# ios/ is generated in CI and MUST be uploaded to the build, so only skip deps/output.
+# ios/ is generated in CI and MUST be uploaded to the build; signing material is passed
+# to the build job by eas-cli itself, so keep it out of the project archive.
 node_modules/
 *.ipa
+signing/
+credentials.json
