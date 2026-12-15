@@ -83,6 +83,10 @@ jobs:
       - name: Pods (empty workspace for EAS)
         run: cd ios && pod install
 
+      # EAS читає конфіг через пакет expo (як у Shiftbook), тож ставимо його.
+      - name: Install npm deps (expo)
+        run: npm ci
+
       - name: Link EAS project
         run: npx -y eas-cli@latest init --non-interactive --force
 

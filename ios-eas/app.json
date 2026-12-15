@@ -8,7 +8,14 @@
     "ios": {
       "bundleIdentifier": "com.ch4r1y.noreturns",
       "supportsTablet": true,
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "354bdff5-f135-401b-88e6-36f475390141"
+      }
     }
   }
 }

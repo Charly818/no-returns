@@ -1,0 +1,4 @@
+# EAS (no-VCS mode) uses .gitignore unless this file exists.
+# ios/ is generated in CI and MUST be uploaded to the build, so only skip deps/output.
+node_modules/
+*.ipa
