@@ -96,18 +96,21 @@ open build/ios/NoReturns.xcodeproj   # у Xcode: Signing & Capabilities → св
 ### TestFlight без свого Mac (як Shiftbook)
 
 Збірка йде на Mac-раннері GitHub Actions (`eas build --local`), а не на серверах Expo, тож
-безкоштовні iOS-білди Expo не витрачаються. Підпис — тими ж Apple-креденшлами з EAS, що й інші
-застосунки акаунта Expo `ch4r1y`; завантаження в TestFlight — `eas submit`. Android цей workflow не чіпає.
+безкоштовні iOS-білди Expo не витрачаються. Android цей workflow не чіпає.
 
-1. expo.dev → Account Settings → Access Tokens → Create token.
+- Підпис: `ios-eas/scripts/prepare-signing.mjs` бере з акаунта Expo `ch4r1y` наявні
+  Apple Distribution certificate і App Store Connect API key (ті самі, що для VeltroUp/Shiftbook),
+  через API Apple реєструє Bundle ID `com.ch4r1y.noreturns` і створює (або перевикористовує)
+  App Store provisioning profile; EAS збирає з `credentialsSource: local`. На час збірки ці ключі
+  лежать на раннері GitHub (замасковані в лозі, видаляються після запуску).
+- Завантаження в TestFlight: `xcrun altool` з тим самим API key.
+
+1. expo.dev → Account Settings → Access Tokens → Create token (акаунт `ch4r1y`).
 2. GitHub → цей репозиторій → Settings → Secrets and variables → Actions → New secret:
    `EXPO_TOKEN` = токен із п. 1.
-3. Actions → **No Returns iOS build to TestFlight** → Run workflow (`.github/workflows/ios-testflight.yml`).
-   Він експортує Xcode-проєкт Godot
-   у `ios-eas/ios/`, підписує через EAS і завантажує в TestFlight (Bundle ID `com.ch4r1y.noreturns`).
-
-Якщо EAS попросить створити застосунок в App Store Connect — створити його вручну
-(Apps → «+» → New App, Bundle ID `com.ch4r1y.noreturns`) і запустити ще раз.
+3. Разово: App Store Connect → Apps → «+» → New App, Bundle ID `com.ch4r1y.noreturns`
+   (якщо його ще нема, workflow зупиниться на першому кроці з цією підказкою).
+4. Actions → **No Returns iOS build to TestFlight** → Run workflow (`.github/workflows/ios-testflight.yml`).
 
 ### Секрети для підпису (Settings → Secrets and variables → Actions)
 
