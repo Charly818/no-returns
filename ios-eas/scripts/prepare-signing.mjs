@@ -65,20 +65,29 @@ console.log(`App Store Connect API key: ${key.keyIdentifier}`);
 function ascJwt() {
   const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
   const head = b64({ alg: 'ES256', kid: key.keyIdentifier, typ: 'JWT' });
-  const iat = Math.floor(Date.now() / 1000);
+  // back-date a minute: a runner clock slightly ahead of Apple's makes the token "not yet valid" (401)
+  const iat = Math.floor(Date.now() / 1000) - 60;
   const body = b64({ iss: key.issuerIdentifier, iat, exp: iat + 15 * 60, aud: 'appstoreconnect-v1' });
   const sig = crypto.sign('sha256', Buffer.from(`${head}.${body}`), { key: key.keyP8, dsaEncoding: 'ieee-p1363' });
   return `${head}.${body}.${sig.toString('base64url')}`;
 }
 async function asc(method, p, body) {
-  const r = await fetch(`https://api.appstoreconnect.apple.com${p}`, {
-    method,
-    headers: { authorization: `Bearer ${ascJwt()}`, 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = r.status === 204 ? {} : await r.json();
-  if (!r.ok) throw new Error(`App Store Connect ${method} ${p}: ${r.status} ${JSON.stringify(j.errors ?? j)}`);
-  return j;
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(`https://api.appstoreconnect.apple.com${p}`, {
+      method,
+      headers: { authorization: `Bearer ${ascJwt()}`, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = r.status === 204 ? {} : await r.json();
+    if (r.ok) return j;
+    // App Store Connect sometimes answers 401 to a valid token; retry a few times.
+    if (r.status === 401 && attempt < 4) {
+      console.log(`App Store Connect ${method} ${p.split('?')[0]}: 401, retry ${attempt}`);
+      await new Promise(res => setTimeout(res, 5000 * attempt));
+      continue;
+    }
+    throw new Error(`App Store Connect ${method} ${p}: ${r.status} ${JSON.stringify(j.errors ?? j)}`);
+  }
 }
 
 let bundle = (await asc('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE_ID}&limit=10`)).data
