@@ -21,6 +21,8 @@ jobs:
       # Без цього eas-cli бере корінь git-репо й ігнорує ios/ через ios-eas/.gitignore,
       # вважаючи проєкт managed. Корінь — саме обгортка, де діє ios-eas/.easignore.
       EAS_PROJECT_ROOT: ${{ github.workspace }}/ios-eas
+      # Godot-гра не має JS-бандла React Native — пропускаємо цей крок EAS.
+      EAS_BUILD_DISABLE_BUNDLE_JAVASCRIPT_STEP: 1
     defaults:
       run:
         working-directory: ios-eas
