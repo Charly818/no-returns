@@ -1,0 +1,93 @@
+# iOS → TestFlight, як у Shiftbook (veltroup-app/.github/workflows/shiftbook-ios.yml):
+# збирається на Mac-раннері GitHub Actions (`eas build --local`), а не на серверах Expo,
+# тож безкоштовні iOS-білди Expo не витрачаються. Підпис — Apple-креденшлами з EAS
+# (акаунт ch4r1y), завантаження — `eas submit`. Потрібен секрет репозиторію EXPO_TOKEN.
+# Запуск вручну: Actions → «No Returns iOS build to TestFlight» → Run workflow (гілка з ios-eas/).
+name: No Returns iOS build to TestFlight
+on:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.7.1"
+
+jobs:
+  build:
+    name: iOS → TestFlight (EAS)
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_NO_VCS: 1
+    defaults:
+      run:
+        working-directory: ios-eas
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secret
+        working-directory: .
+        run: |
+          if [ ! -d ios-eas ]; then
+            echo "::error::У цій гілці немає ios-eas/ — запустіть з гілки, де він є"
+            exit 1
+          fi
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Не задано секрет EXPO_TOKEN (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cache Godot + templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/Godot.app
+            ~/Library/Application Support/Godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-macos-ios
+
+      - name: Install Godot
+        working-directory: .
+        run: tools/ci_install_godot.sh 'ios.zip'
+
+      - name: Export Xcode project into ios-eas/ios
+        working-directory: .
+        run: |
+          godot --headless --path . --import
+          mkdir -p ios-eas/ios
+          godot --headless --path . --export-release iOS ios-eas/ios/NoReturns.xcodeproj
+          cp ios-eas/Podfile ios-eas/ios/Podfile
+
+      # App Store не приймає іконки з альфа-каналом: переганяємо через JPEG у непрозорі PNG.
+      - name: Flatten app icons
+        run: |
+          for f in ios/NoReturns/Images.xcassets/AppIcon.appiconset/*.png; do
+            sips -s format jpeg "$f" --out "$f.jpg" >/dev/null
+            sips -s format png "$f.jpg" --out "$f" >/dev/null
+            rm "$f.jpg"
+          done
+
+      - name: Pods (empty workspace for EAS)
+        run: cd ios && pod install
+
+      - name: Link EAS project
+        run: npx -y eas-cli@latest init --non-interactive --force
+
+      - name: Build (local on this Mac, uses EAS credentials)
+        run: npx -y eas-cli@latest build -p ios --profile production --local --non-interactive --output app.ipa
+
+      - name: Submit to TestFlight
+        run: npx -y eas-cli@latest submit -p ios --profile production --path app.ipa --non-interactive
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: no-returns-ipa
+          path: ios-eas/app.ipa
+          if-no-files-found: ignore
