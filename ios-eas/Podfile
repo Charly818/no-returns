@@ -1,0 +1,4 @@
+# Empty Podfile: Godot needs no pods, but EAS expects a CocoaPods workspace.
+platform :ios, '14.0'
+target 'NoReturns' do
+end
