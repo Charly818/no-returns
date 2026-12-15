@@ -18,6 +18,9 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_NO_VCS: 1
+      # Без цього eas-cli бере корінь git-репо й ігнорує ios/ через ios-eas/.gitignore,
+      # вважаючи проєкт managed. Корінь — саме обгортка, де діє ios-eas/.easignore.
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/ios-eas
     defaults:
       run:
         working-directory: ios-eas
@@ -95,7 +98,7 @@ jobs:
       - name: Link EAS project
         run: npx -y eas-cli@latest init --non-interactive --force
 
-      - name: Build (local on this Mac, uses EAS credentials)
+      - name: Build (local on this Mac, signing from credentials.json)
         run: npx -y eas-cli@latest build -p ios --profile production --local --non-interactive --output app.ipa
 
       - name: Upload to TestFlight
