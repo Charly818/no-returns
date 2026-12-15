@@ -93,15 +93,17 @@ godot --headless --path . --export-release iOS build/ios/NoReturns.xcodeproj
 open build/ios/NoReturns.xcodeproj   # у Xcode: Signing & Capabilities → свій Team
 ```
 
-### TestFlight без Mac (через Expo EAS)
+### TestFlight без свого Mac (як Shiftbook)
 
-Підпис і завантаження йдуть через EAS — тими ж Apple-креденшлами, що й інші застосунки
-акаунта Expo `ch4r1y`. Mac не потрібен, ключі Apple в GitHub не потрібні.
+Збірка йде на Mac-раннері GitHub Actions (`eas build --local`), а не на серверах Expo, тож
+безкоштовні iOS-білди Expo не витрачаються. Підпис — тими ж Apple-креденшлами з EAS, що й інші
+застосунки акаунта Expo `ch4r1y`; завантаження в TestFlight — `eas submit`. Android цей workflow не чіпає.
 
 1. expo.dev → Account Settings → Access Tokens → Create token.
 2. GitHub → цей репозиторій → Settings → Secrets and variables → Actions → New secret:
    `EXPO_TOKEN` = токен із п. 1.
-3. Actions → **Build** → Run workflow. Job «iOS → TestFlight (EAS)» експортує Xcode-проєкт Godot
+3. Actions → **No Returns iOS build to TestFlight** → Run workflow (`.github/workflows/ios-testflight.yml`).
+   Він експортує Xcode-проєкт Godot
    у `ios-eas/ios/`, підписує через EAS і завантажує в TestFlight (Bundle ID `com.ch4r1y.noreturns`).
 
 Якщо EAS попросить створити застосунок в App Store Connect — створити його вручну
