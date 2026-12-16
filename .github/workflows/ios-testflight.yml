@@ -80,6 +80,11 @@ jobs:
           mkdir -p ios-eas/ios
           godot --headless --path . --export-release iOS ios-eas/ios/NoReturns.xcodeproj
           cp ios-eas/Podfile ios-eas/ios/Podfile
+          # Без цього ключа кожен білд у TestFlight висить у «Missing Compliance».
+          plist=$(find ios-eas/ios -maxdepth 2 -name "*Info.plist" -not -path "*/Pods/*" | head -1)
+          echo "Info.plist: $plist"
+          /usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$plist" \
+            || /usr/libexec/PlistBuddy -c 'Add :ITSAppUsesNonExemptEncryption bool false' "$plist"
 
       # App Store не приймає іконки з альфа-каналом: переганяємо через JPEG у непрозорі PNG.
       - name: Flatten app icons
