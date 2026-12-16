@@ -273,6 +273,8 @@ func _build_rooms() -> void:
 				Gfx.box(self, Vector3(0.5, 0.004, 0.5), Vector3(-6.75 + i * 0.5 + 0.25, 0.003, 5.75 + j * 0.5), Color(0.25, 0.23, 0.22))
 	# north wall with the nursery window
 	_wall_x(0.0, -7.0, 9.0, WALL_H, [[6.9, 8.1]])
+	# the open window is still a wall for the player: no walking out into the fog
+	Gfx.collider(self, Vector3(1.2, WALL_H, 0.15), Vector3(7.5, WALL_H / 2.0, 0.0))
 	Gfx.box(self, Vector3(1.2, 0.9, 0.15), Vector3(7.5, 0.45, 0.0), Color(0.5, 0.42, 0.38))
 	Gfx.box(self, Vector3(1.2, 0.5, 0.15), Vector3(7.5, 2.35, 0.0), Color(0.5, 0.42, 0.38))
 	Gfx.box(self, Vector3(3.0, 3.2, 0.1), Vector3(7.5, 1.5, -0.6), Color(0.8, 0.8, 0.78), false, 1.2)

@@ -32,6 +32,7 @@ func _init() -> void:
 	test_facing_basis()
 	await test_first_person()
 	await test_touch()
+	await test_nursery_window()
 	print("tests: %d passed, %d failed" % [passed, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -262,3 +263,35 @@ func test_touch() -> void:
 	t.release_all()
 	t.queue_free()
 	await process_frame
+
+
+func test_nursery_window() -> void:
+	var mb := MemoryBox.new()
+	var hud := Control.new()
+	root.add_child(hud)
+	var sfx := Sfx.new()
+	root.add_child(sfx)
+	mb.hud_root = hud
+	mb.sfx = sfx
+	mb.touch = TouchControls.new()
+	root.add_child(mb)
+	mb.set_process(false)
+	mb.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	var q := PhysicsPointQueryParameters3D.new()
+	q.position = Vector3(7.5, 1.0, 0.0)
+	q.collision_mask = mb.player.collision_mask
+	var hits := mb.get_world_3d().direct_space_state.intersect_point(q)
+	check(hits.size() > 0, "nursery window blocks the player")
+	# walk the player north into the window: must stop on the room side
+	mb.player.global_position = Vector3(7.5, 0, 1.0)
+	for i in 60:
+		mb.player.velocity = Vector3(0, 0, -3.0)
+		mb.player.move_and_slide()
+		await physics_frame
+	check(mb.player.global_position.z > 0.0, "player can't walk out of the nursery window (z=%.2f)" % mb.player.global_position.z)
+	mb.queue_free()
+	await process_frame
+	hud.queue_free()
+	sfx.queue_free()
