@@ -30,6 +30,7 @@ func _init() -> void:
 	_setup_input()
 	test_input_map()
 	test_facing_basis()
+	test_times_word()
 	await test_first_person()
 	await test_touch()
 	await test_nursery_window()
@@ -326,3 +327,10 @@ func test_item_stays_on_counter() -> void:
 	ui.free()
 	shop.queue_free()
 	await process_frame
+
+
+func test_times_word() -> void:
+	var M = load("res://scripts/main.gd")
+	var want := {1: "раз", 2: "рази", 4: "рази", 5: "разів", 11: "разів", 12: "разів", 21: "раз", 22: "рази"}
+	for n in want:
+		check(M.times_word(n) == want[n], "%d %s" % [n, want[n]])

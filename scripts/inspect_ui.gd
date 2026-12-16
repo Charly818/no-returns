@@ -138,6 +138,7 @@ func _reveal(i: int) -> void:
 	if busy or spots[i].found:
 		return
 	busy = true
+	hint.visible = false  # the dialogue box covers the bottom of the screen
 	sfx.play("tick", -4.0, 0.7)
 	await _face(spots[i])
 	await dlg.say("", spots[i].text)

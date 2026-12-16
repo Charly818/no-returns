@@ -78,6 +78,9 @@ func _step() -> void:
 					await get_tree().create_timer(0.3).timeout
 					await snap_once("inspect_bottom")
 				main.inspect._reveal(i)
+				if i == 2:
+					await get_tree().create_timer(0.7).timeout
+					await snap_once("inspect_bottom_faced")
 				return
 		main.inspect.done.emit()
 		return

@@ -300,6 +300,17 @@ func think(lines: Array) -> void:
 	dlg.hide_box()
 
 
+## "раз / рази / разів" for a count.
+static func times_word(n: int) -> String:
+	var m10 := n % 10
+	var m100 := n % 100
+	if m10 == 1 and m100 != 11:
+		return "раз"
+	if m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14):
+		return "рази"
+	return "разів"
+
+
 func talk(who: String, face: String, lines: Array, keep := false) -> void:
 	for l in lines:
 		await dlg.say(who, str(l), face)
@@ -468,7 +479,7 @@ func return_phase() -> void:
 	await think(["Ще одна річ на полиці.", "Товар поверненню не підлягає."])
 	var how := await roam_phase()
 	var deaths: int = result.get("deaths", 0)
-	var stat := "Музика стихала у спогаді: %d раз(и)." % deaths if deaths > 0 else "Ви жодного разу не дали музиці стихнути."
+	var stat := "Музика стихала у спогаді %d %s." % [deaths, times_word(deaths)] if deaths > 0 else "Ви жодного разу не дали музиці стихнути."
 	if unjammed:
 		shop.show_girl_at_door(true)
 		shop.set_cam_view("door")
