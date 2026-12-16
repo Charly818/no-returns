@@ -14,6 +14,10 @@ var hint: Label
 var done_btn: Button
 var dragging := false
 var busy := false
+## World height the item must stay above while turned (the counter top); -INF = held in the air.
+var floor_y := -INF
+var _rest: Transform3D
+var _hull: PackedVector3Array = []
 
 
 class Marker:
@@ -89,7 +93,13 @@ func _ready() -> void:
 
 
 ## hotspots: [{local: Vector3, normal: Vector3, text: String}]
-func start(hotspots: Array) -> void:
+## rest_on: world height of the surface the item lies on; it is lifted while turned
+## so no corner sinks into it, and laid back down when the inspection ends.
+func start(hotspots: Array, rest_on := -INF) -> void:
+	floor_y = rest_on
+	if shop and shop.item:
+		_rest = shop.item.global_transform
+		_hull = local_hull(shop.item)
 	for s in spots:
 		s.marker.queue_free()
 	spots.clear()
@@ -103,6 +113,12 @@ func start(hotspots: Array) -> void:
 	visible = true
 	await done
 	visible = false
+	if floor_y > -INF and shop and is_instance_valid(shop.item):
+		# lay it back down the way it came
+		var tw := create_tween()
+		tw.tween_property(shop.item, "global_transform", _rest, 0.4).set_trans(Tween.TRANS_SINE)
+		await tw.finished
+	floor_y = -INF
 
 
 func _refresh() -> void:
@@ -144,7 +160,8 @@ func _face(s: Dictionary) -> void:
 		return
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
-		it.global_basis = Basis(q0.slerp(q1, t)) * Basis.from_scale(sc), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		it.global_basis = Basis(q0.slerp(q1, t)) * Basis.from_scale(sc)
+		keep_above_floor(), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
 
 
@@ -164,6 +181,37 @@ func _rot(yaw: float, pitch: float) -> void:
 	var b := shop.cam.global_basis
 	shop.item.global_rotate(b.y.normalized(), yaw)
 	shop.item.global_rotate(b.x.normalized(), pitch)
+	keep_above_floor()
+
+
+## Corners of every mesh of the item, in the item's local space.
+static func local_hull(item: Node3D) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var inv := item.global_transform.affine_inverse()
+	var stack: Array = [item]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			var mi := n as MeshInstance3D
+			var bb := mi.get_aabb()
+			var to_item := inv * mi.global_transform
+			for i in 8:
+				pts.append(to_item * bb.get_endpoint(i))
+	return pts
+
+
+## Lift the item just enough that its lowest corner stays on top of the surface,
+## and let it settle back to its resting height when it is turned upright again.
+func keep_above_floor() -> void:
+	if floor_y == -INF or shop == null or shop.item == null or _hull.is_empty():
+		return
+	var it := shop.item
+	var low := INF
+	for p in _hull:
+		low = minf(low, (it.global_basis * p).y)
+	var y := maxf(_rest.origin.y, floor_y + 0.004 - low)
+	it.global_position = Vector3(it.global_position.x, y, it.global_position.z)
 
 
 func _process(delta: float) -> void:

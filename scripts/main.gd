@@ -381,7 +381,7 @@ func night_one() -> void:
 	shop.sway = 0.25
 	await wait(0.9)
 	inspect.shop = shop
-	await inspect.start(BOX_SPOTS)
+	await inspect.start(BOX_SPOTS, Shop.COUNTER_TOP)
 	shop.set_cam_view("home")
 	shop.sway = 1.0
 	await think(["Дерево тепле. Ніби її щойно тримали в руках."])

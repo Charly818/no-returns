@@ -33,6 +33,7 @@ func _init() -> void:
 	await test_first_person()
 	await test_touch()
 	await test_nursery_window()
+	await test_item_stays_on_counter()
 	print("tests: %d passed, %d failed" % [passed, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -295,3 +296,33 @@ func test_nursery_window() -> void:
 	await process_frame
 	hud.queue_free()
 	sfx.queue_free()
+
+
+func test_item_stays_on_counter() -> void:
+	var shop := Shop.new()
+	root.add_child(shop)
+	await process_frame
+	var it := Shop.make_music_box(true)
+	shop.add_child(it)
+	it.position = Vector3(0, 1.14, -0.12)
+	shop.item = it
+	var ui := InspectUI.new()
+	ui.shop = shop
+	ui.floor_y = Shop.COUNTER_TOP
+	ui._rest = it.global_transform
+	ui._hull = InspectUI.local_hull(it)
+	var lowest := INF
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 300:
+		ui._rot(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.4, 0.4))
+		for p in ui._hull:
+			lowest = minf(lowest, (it.global_transform * p).y)
+	check(lowest >= Shop.COUNTER_TOP - 0.001, "turned item never sinks into the counter (lowest %.3f)" % lowest)
+	# upright again: it settles back onto the counter instead of floating
+	it.global_basis = Basis.IDENTITY
+	ui.keep_above_floor()
+	check(absf(it.global_position.y - 1.14) < 0.001, "upright item rests on the counter (y=%.3f)" % it.global_position.y)
+	ui.free()
+	shop.queue_free()
+	await process_frame

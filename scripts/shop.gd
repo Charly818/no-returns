@@ -11,6 +11,8 @@ var bell_node: Node3D
 var outside_light: OmniLight3D
 var customer: Node3D
 var item: Node3D
+## Height of the counter top the customers put items on.
+const COUNTER_TOP := 1.06
 var clocks: Array[Node3D] = []
 var cam_home: Transform3D
 var cam_target: Transform3D
