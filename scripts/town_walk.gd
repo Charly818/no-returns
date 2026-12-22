@@ -134,7 +134,7 @@ class Hud:
 			p = ("" if w.use_touch else "E — ") + verb + ": " + w.current.name
 		prm.text = p
 		sub.text = w.subtitle()
-		sub.visible = not w.done
+		sub.visible = not w.done and not w.dlg.visible
 		keys.visible = free and not w.use_touch
 		queue_redraw()
 

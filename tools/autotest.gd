@@ -137,6 +137,10 @@ func _step() -> void:
 		main.inspect.done.emit()
 		return
 	if dlg.mode == DialogueUI.Mode.TYPING or dlg.mode == DialogueUI.Mode.WAITING:
+		if main.args.has("dlg_wait"):
+			while dlg.mode == DialogueUI.Mode.TYPING:
+				await get_tree().process_frame
+			await get_tree().create_timer(float(main.args.dlg_wait)).timeout
 		if dlg.portrait.visible:
 			await snap_once("face_" + dlg.portrait.face)
 		dlg.mode = DialogueUI.Mode.HIDDEN
@@ -322,7 +326,23 @@ func _play_guitar(m2: MemoryGuitar) -> void:
 	Input.action_release("interact")
 
 
+var tour_plan: Array = [
+	["wait", 3.0], ["walk", 2.5], ["turn", 1.2], ["walk", 3.0],
+	["go", [Vector2(48.0, -6.0), -0.7]], ["walk", 4.0], ["use", "clock_tower"], ["use", "coin_85"],
+	["go", [Vector2(-29.0, 20.0), PI]], ["walk", 4.0], ["turn", -1.0], ["walk", 2.0],
+	["go", [Vector2(-60.0, 50.0), -0.4]], ["walk", 2.0], ["ev", "crows"], ["wait", 2.0],
+	["go", [Vector2(5.0, -60.0), 0.0]], ["walk", 3.0], ["use", "factory_gate"],
+	["go", [Vector2(-123.0, -68.0), 0.2]], ["use", "garage_graffiti"],
+	["go", [Vector2(40.0, 92.0), PI]], ["walk", 5.0], ["use", "npc_fisher"],
+	["go", [Vector2(-7.25, 4.2), PI]], ["use", "in_poshta"], ["wait", 1.0], ["turn", 0.8], ["use", "old_letter"],
+	["use", "out_poshta"], ["go", [Vector2(-25.0, -3.5), -PI / 2.0]], ["ev", "car"], ["wait", 4.0],
+	["ev", "rain"], ["walk", 3.0], ["map", ""], ["taxi", ""], ["wait", 6.0],
+]
+
+
 func _play_town(w: TownWalk) -> void:
+	if main.args.get("tour", "") == "1" and town_plan != tour_plan:
+		town_plan = tour_plan
 	if town_i >= town_plan.size():
 		return
 	var st: Array = town_plan[town_i]
@@ -333,6 +353,15 @@ func _play_town(w: TownWalk) -> void:
 			await snap_once(st[1])
 		"wait":
 			await get_tree().create_timer(float(st[1]) * Engine.time_scale).timeout
+		"turn":
+			var t0 := 0.0
+			var dur := absf(float(st[1])) * 1.2
+			while t0 < dur:
+				var dt := get_process_delta_time()
+				t0 += dt / Engine.time_scale
+				w.yaw += float(st[1]) / dur * dt / Engine.time_scale
+				w._apply_cam()
+				await get_tree().process_frame
 		"walk":
 			var p0 := w.pos
 			Input.action_press("move_up")
@@ -352,7 +381,7 @@ func _play_town(w: TownWalk) -> void:
 			w._open_finds()
 		"map":
 			w.open_map()
-			await get_tree().create_timer(0.4).timeout
+			await get_tree().create_timer(0.4 + float(main.args.get("dlg_wait", "0")) * Engine.time_scale).timeout
 			await snap_once("town_map")
 			w.map.visible = false
 			w.map.closed.emit()
