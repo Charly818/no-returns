@@ -7,6 +7,7 @@ signal tapped
 const LOW_H := 225
 const PAL_SHOP := [Color(0.02, 0.012, 0.01), Color(0.22, 0.12, 0.07), Color(0.74, 0.53, 0.3), Color(0.99, 0.92, 0.76), 0.3, 1.3]
 const PAL_MEM := [Color(0.02, 0.0, 0.0), Color(0.32, 0.04, 0.04), Color(0.86, 0.22, 0.16), Color(1.0, 0.86, 0.76), 0.06, 1.6]
+const PAL_TOWN := [Color(0.03, 0.035, 0.04), Color(0.2, 0.23, 0.25), Color(0.56, 0.6, 0.58), Color(0.95, 0.94, 0.88), 0.35, 1.2]
 const PAL_GUITAR := [Color(0.0, 0.02, 0.01), Color(0.04, 0.17, 0.08), Color(0.36, 0.78, 0.42), Color(0.9, 1.0, 0.86), 0.06, 1.6]
 ## The guitar lies on the counter neck to the right, strings up.
 const GUITAR_SCALE := 0.75
@@ -45,6 +46,9 @@ var mem2: MemoryGuitar
 static var next_night := 0
 const SAVE_PATH := "user://progress.cfg"
 var roam: ShopRoam
+var town: Town
+var walk: TownWalk
+var card_btn2: Button
 var use_touch := false
 var args := {}
 var result := {}
@@ -131,6 +135,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"interact": [KEY_E, KEY_SPACE], "wind": [KEY_R],
+		"taxi": [KEY_T], "finds": [KEY_TAB, KEY_I], "run": [KEY_SHIFT],
 		# first person (shop walk): A/D strafe, arrows turn
 		"strafe_left": [KEY_A], "strafe_right": [KEY_D],
 		"turn_left": [KEY_LEFT], "turn_right": [KEY_RIGHT],
@@ -204,6 +209,15 @@ func _build_card() -> void:
 		next_night = _card_next
 		get_tree().reload_current_scene())
 	box.add_child(card_btn)
+	card_btn2 = Button.new()
+	card_btn2.text = "  Прогулятися Сивим Яром  "
+	card_btn2.add_theme_font_size_override("font_size", 24)
+	card_btn2.custom_minimum_size = Vector2(0, 58)
+	card_btn2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	DialogueUI._style_button(card_btn2)
+	card_btn2.visible = false
+	card_btn2.pressed.connect(_walk_from_card)
+	box.add_child(card_btn2)
 
 
 func _on_resize() -> void:
@@ -221,6 +235,9 @@ func _input(e: InputEvent) -> void:
 			touch.visible = not paper.visible and not lock.visible
 		if roam and not roam.done:
 			roam.use_touch = true
+			touch.visible = true
+		if walk and not walk.done:
+			walk.use_touch = true
 			touch.visible = true
 
 
@@ -356,6 +373,9 @@ func _run() -> void:
 		"night2":
 			await night_two()
 			return
+		"town":
+			await day_in_town(int(args.get("next", "2")))
+			return
 		"guitar":
 			result = {"unjammed": true}
 			_shelve_box(true)
@@ -370,8 +390,32 @@ func _run() -> void:
 	if night == 2:
 		await night_two()
 		return
+	if night == TOWN:
+		await day_in_town(0 if load_progress().get("night2", false) else 2)
+		return
 	await show_card("НІЧ ПЕРША", "Сивий Яр. 3:17")
 	await night_one()
+
+
+## Title pick that means "walk the town" rather than a night.
+const TOWN := 9
+
+
+static func load_finds() -> Dictionary:
+	var cf := ConfigFile.new()
+	var out := {}
+	if cf.load(SAVE_PATH) == OK and cf.has_section("finds"):
+		for k in cf.get_section_keys("finds"):
+			if cf.get_value("finds", k, false) and TownText.ARTIFACTS.has(k):
+				out[k] = true
+	return out
+
+
+static func save_find(id: String) -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("finds", id, true)
+	cf.save(SAVE_PATH)
 
 
 static func load_progress() -> Dictionary:
@@ -413,9 +457,9 @@ func title_screen() -> int:
 	card.color = Color(0.01, 0.005, 0.005)
 	post.set_shader_parameter("darken", 0.0)
 	if load_progress().get("night1", false):
-		var c := await dlg.choose(["Ніч друга", "Ніч перша"])
+		var c := await dlg.choose(["Ніч друга", "Ніч перша", "Прогулятися Сивим Яром"])
 		dlg.hide_box()
-		return 2 if c == 0 else 1
+		return [2, 1, TOWN][c]
 	return 1
 
 
@@ -651,6 +695,7 @@ func end_screen(sub: String, stat: String, night := 1) -> void:
 		card_btn.text = "  Почати знову  "
 		_card_next = 1
 	card_btn.visible = true
+	card_btn2.visible = true
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(card, "modulate:a", 1.0, 1.2)
@@ -835,3 +880,63 @@ func return_two() -> void:
 		await think(["Дзвоник над дверима. За склом — тільки туман і далекий гул, як із колонки без сигналу."])
 		await dive_out()
 		await end_screen("Гітара мовчить. Туман не відпустив її.", stat, 2)
+
+
+# ----------------------------------------------------------------- the day: walking Сивий Яр
+
+func _walk_from_card() -> void:
+	card_btn.visible = false
+	card_btn2.visible = false
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tw := create_tween()
+	tw.tween_property(card, "modulate:a", 0.0, 0.8)
+	await tw.finished
+	card.visible = false
+	await day_in_town(_card_next if _card_next == 2 else 0)
+
+
+## Walk the town until the taxi or the shop door; then the next night (or the title) begins.
+func day_in_town(next := 2) -> void:
+	post.set_shader_parameter("darken", 1.0)
+	sfx.stop_loop("drone_shop", 1.0)
+	sfx.box_stop()
+	var how := await town_phase()
+	await show_card("НАСТУПНОЇ НОЧІ" if next == 2 else "ЩЕ ОДИН ДЕНЬ МИНУВ", "«Скупка» знову відчиняється о 3:17",
+		2.4, "Знахідок: %d з %d" % [town.found.size() if town else load_finds().size(), TownText.ARTIFACTS.size()])
+	if how == "test":
+		return
+	next_night = next
+	get_tree().reload_current_scene()
+
+
+func town_phase() -> String:
+	await tween_post("darken", post.get_shader_parameter("darken"), 1.0, 0.4)
+	if shop:
+		# the shop's own environment would darken the town, and the day ends with a fresh scene anyway
+		shop.queue_free()
+		shop = null
+	town = Town.new()
+	town.found = load_finds()
+	var prog := load_progress()
+	town.night = 2 if prog.get("night2", false) else 1
+	vp.add_child(town)
+	_apply_palette(PAL_TOWN)
+	walk = TownWalk.new()
+	walk.main = self
+	walk.town = town
+	walk.sfx = sfx
+	walk.dlg = dlg
+	walk.touch = touch
+	walk.hud_root = hud_root
+	walk.use_touch = use_touch
+	walk.night = town.night
+	add_child(walk)
+	walk.begin()
+	await wait(0.2)
+	await tween_post("darken", 1.0, 0.0, 1.4)
+	walk.busy = false
+	var how: String = await walk.finished
+	if how != "taxi":
+		await tween_post("darken", 0.0, 1.0, 0.9)
+	walk.end_walk()
+	return how

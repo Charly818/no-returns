@@ -13,6 +13,7 @@ var look_enabled := false
 var look_idx := -1
 var look_delta := Vector2.ZERO
 var show_wind := true
+var town_mode := false
 ## Screen edges to keep clear (notch, rounded corners, home indicator), in canvas units.
 var insets := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 var font_size := 26
@@ -26,6 +27,8 @@ func _ready() -> void:
 	buttons = [
 		{"action": "interact", "label": "ДІЯ", "r": 74.0, "off": Vector2(-140, -150), "idx": -1},
 		{"action": "wind", "label": "ЗАВЕСТИ", "r": 66.0, "off": Vector2(-320, -100), "idx": -1, "fs": 21},
+		{"action": "taxi", "label": "ТАКСІ", "r": 54.0, "off": Vector2(-90, 100), "idx": -1, "fs": 20, "top": true, "town": true},
+		{"action": "finds", "label": "ЗНАХІДКИ", "r": 64.0, "off": Vector2(-240, 100), "idx": -1, "fs": 16, "top": true, "town": true},
 	]
 
 
@@ -47,6 +50,8 @@ func set_insets(l: float, t: float, r: float, b: float, k := Vector2.ONE) -> voi
 
 
 func _center(b: Dictionary) -> Vector2:
+	if b.get("top", false):
+		return Vector2(size.x - insets.right, insets.top) + b.off
 	return Vector2(size.x - insets.right, size.y - insets.bottom) + b.off
 
 
@@ -61,7 +66,15 @@ func _notification(what: int) -> void:
 
 
 func _shown(b: Dictionary) -> bool:
+	if b.get("town", false):
+		return town_mode
 	return show_wind or b.action != "wind"
+
+
+## The town walk adds a taxi button and the list of finds.
+func set_town_buttons(on: bool) -> void:
+	town_mode = on
+	queue_redraw()
 
 
 ## The hold button means "wind the box" in one memory and "walk quietly" in another.

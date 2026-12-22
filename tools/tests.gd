@@ -37,6 +37,7 @@ func _init() -> void:
 	await test_item_stays_on_counter()
 	await test_guitar_memory()
 	test_progress_save()
+	await test_town()
 	print("tests: %d passed, %d failed" % [passed, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -392,3 +393,96 @@ func test_progress_save() -> void:
 	var p: Dictionary = M.load_progress()
 	check(p.get("night1") == true and p.get("unjammed") == true, "progress saves and loads")
 	M.save_progress({"night1": before.get("night1", false), "unjammed": before.get("unjammed", false)})
+
+
+## Cells reachable on foot from a start point, on a 0.5 m grid.
+func _reach(t: Town, start: Vector2, x0: float, z0: float, x1: float, z1: float) -> Dictionary:
+	var step := 0.5
+	var seen := {}
+	var q: Array[Vector2i] = []
+	var s0 := Vector2i(roundi((start.x - x0) / step), roundi((start.y - z0) / step))
+	seen[s0] = true
+	q.append(s0)
+	var head := 0
+	var nx := int((x1 - x0) / step)
+	var nz := int((z1 - z0) / step)
+	while head < q.size():
+		var c: Vector2i = q[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if n.x < 0 or n.y < 0 or n.x > nx or n.y > nz or seen.has(n):
+				continue
+			var p := Vector2(x0 + n.x * step, z0 + n.y * step)
+			if t.in_regions(p, TownWalk.RADIUS) and not t.is_blocked(p, TownWalk.RADIUS):
+				seen[n] = true
+				q.append(n)
+	return seen
+
+
+func _reachable_near(seen: Dictionary, at: Vector3, x0: float, z0: float, r: float) -> bool:
+	var step := 0.5
+	var cx := roundi((at.x - x0) / step)
+	var cz := roundi((at.z - z0) / step)
+	var k := int(ceil(r / step))
+	for dx in range(-k, k + 1):
+		for dz in range(-k, k + 1):
+			if Vector2(dx, dz).length() * step <= r and seen.has(Vector2i(cx + dx, cz + dz)):
+				return true
+	return false
+
+
+func test_town() -> void:
+	var t := Town.new()
+	root.add_child(t)
+	await process_frame
+	check(t.arts.size() == TownText.ARTIFACTS.size(), "town: all %d finds are placed (%d)" % [TownText.ARTIFACTS.size(), t.arts.size()])
+	for id in TownText.LOOKS:
+		check(t.spots.any(func(s): return s.id == id), "town: look spot placed: " + id)
+	check(t.interiors.size() == 9, "town: nine houses to walk into")
+	for s in t.spots:
+		if s.kind == "door":
+			check(t.interiors.has(s.to), "town: door %s leads to a room" % s.id)
+	var w := TownWalk.new()
+	w.town = t
+	# you cannot walk through the shop front
+	var p := w.move_to(Town.START, Town.START + Vector2(0, 3.0))
+	check(p.y < 7.0 - TownWalk.RADIUS + 0.01, "town: shop wall blocks the way (%s)" % p)
+	# slide along a wall instead of sticking
+	var q := w.move_to(Vector2(5.0, 6.5), Vector2(6.0, 7.5))
+	check(q.x > 5.5, "town: sliding along the wall (%s)" % q)
+	# every outdoor thing can be reached from the shop door
+	var seen := _reach(t, Town.START, -148.0, -111.0, 148.0, 147.0)
+	check(seen.size() > 50000, "town: big walkable area (%d cells)" % seen.size())
+	var unreachable := []
+	for s in t.spots:
+		if s.room == "" and s.kind != "npc" and not _reachable_near(seen, s.at, -148.0, -111.0, TownWalk.REACH - 0.15):
+			unreachable.append(s.id)
+	check(unreachable.is_empty(), "town: every outdoor spot is in reach: " + str(unreachable))
+	for id in t.interiors:
+		var it: Dictionary = t.interiors[id]
+		check(_reachable_near(seen, Vector3(it.exit.x, 0, it.exit.y), -148.0, -111.0, 0.6), "town: you come out of %s onto open ground" % id)
+		t.set_inside(id)
+		var g: Array = it.regions[0]
+		var ins := _reach(t, it.spawn, g[0], g[1], g[2], g[3])
+		var bad := []
+		for s in t.spots:
+			if s.room == id and not _reachable_near(ins, s.at, g[0], g[1], TownWalk.REACH - 0.15):
+				bad.append(s.id)
+		check(bad.is_empty(), "town: everything in %s is in reach: %s" % [id, str(bad)])
+		t.set_inside("")
+	# taxis stop on the road
+	var lane: Array = w._nearest_lane(Vector2(-60.0, 30.0))
+	var lp: Vector2 = lane[0]
+	check(absf(lp.x - (-30.0)) <= Town.ROAD or absf(lp.y - 0.0) <= Town.ROAD or absf(lp.x - (-100.0)) <= Town.ROAD or absf(lp.y - 70.0) <= Town.ROAD, "town: taxi stops on a road (%s)" % lp)
+	# finds are saved and come back
+	var had: Dictionary = load("res://scripts/main.gd").load_finds()
+	load("res://scripts/main.gd").save_find("coin_85")
+	check(load("res://scripts/main.gd").load_finds().has("coin_85"), "town: a find is saved")
+	if not had.has("coin_85"):
+		var c2 := ConfigFile.new()
+		c2.load("user://progress.cfg")
+		c2.erase_section_key("finds", "coin_85")
+		c2.save("user://progress.cfg")
+	w.free()
+	t.queue_free()

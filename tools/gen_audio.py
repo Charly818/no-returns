@@ -244,6 +244,76 @@ def click():
     return bandpass(rng.standard_normal(len(t)), 1500, 6000) * env(t, 0, 0.01) + np.sin(2 * np.pi * 120 * t) * env(t, 0, 0.03)
 
 
+def wind_loop():
+    t = t_axis(8.0)
+    n = rng.standard_normal(len(t))
+    gust = 0.55 + 0.45 * np.sin(2 * np.pi * t / 8.0 * 2) * np.sin(2 * np.pi * t / 8.0 * 3 + 1)
+    return bandpass(n, 120, 900) * gust + lowpass(n, 90) * 0.6
+
+
+def engine_loop():
+    t = t_axis(2.0)
+    f = 38.0
+    x = np.sign(np.sin(2 * np.pi * f * t)) * 0.4 + np.sin(2 * np.pi * f * 2 * t) * 0.3
+    x += lowpass(rng.standard_normal(len(t)), 300) * 0.5
+    return lowpass(x, 700)
+
+
+def crow():
+    parts = []
+    for k in range(3):
+        t = t_axis(0.32)
+        f = 520 + 60 * np.sin(2 * np.pi * 9 * t)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        caw = np.sign(np.sin(ph)) * 0.5 + bandpass(rng.standard_normal(len(t)), 700, 2600) * 0.6
+        parts.append(caw * env(t, 0.01, 0.12))
+        parts.append(np.zeros(int(SR * 0.12)))
+    return bandpass(np.concatenate(parts), 400, 3200)
+
+
+def bark():
+    parts = []
+    for k in range(2):
+        t = t_axis(0.22)
+        f = 300 * np.exp(-t * 6) + 180
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        b = np.tanh(np.sin(ph) * 3) * 0.6 + bandpass(rng.standard_normal(len(t)), 400, 2000) * 0.5
+        parts.append(b * env(t, 0.005, 0.07))
+        parts.append(np.zeros(int(SR * 0.18)))
+    return lowpass(np.concatenate(parts), 2500)
+
+
+def toll():
+    t = t_axis(5.0)
+    x = np.zeros_like(t)
+    for m, a, d in [(1.0, 1.0, 1.4), (2.0, 0.5, 1.0), (2.4, 0.4, 0.8), (3.0, 0.25, 0.6), (4.2, 0.15, 0.4)]:
+        x += a * np.sin(2 * np.pi * 110 * m * t) * np.exp(-t / d)
+    return x * env(t, 0.004, 3.0)
+
+
+def horn():
+    t = t_axis(2.6)
+    x = np.zeros_like(t)
+    for f in (185.0, 233.0):
+        x += np.sign(np.sin(2 * np.pi * f * t)) * 0.3
+    x = lowpass(x, 1200) * np.clip(t * 6, 0, 1) * np.clip((2.6 - t) * 3, 0, 1)
+    return x
+
+
+def ring():
+    t = t_axis(2.0)
+    on = (t < 0.4) | ((t > 0.6) & (t < 1.0))
+    x = np.sign(np.sin(2 * np.pi * 25 * t)) * np.sin(2 * np.pi * 1300 * t) * on
+    return bandpass(x, 600, 4000)
+
+
+def rain_loop():
+    t = t_axis(6.0)
+    n = rng.standard_normal(len(t))
+    drops = (rng.random(len(t)) > 0.9985) * rng.standard_normal(len(t)) * 4
+    return highpass(lowpass(n, 6000), 600) * 0.5 + bandpass(drops, 1500, 7000)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     save('tine.wav', tine(), 0.8)
@@ -267,3 +337,11 @@ if __name__ == '__main__':
     save('chord.wav', chord(), 0.8)
     save('riff.wav', riff(), 0.8)
     save('click.wav', click(), 0.6)
+    save('wind.wav', wind_loop(), 0.4, loop_fade=0.4)
+    save('engine.wav', engine_loop(), 0.5, loop_fade=0.1)
+    save('crow.wav', crow(), 0.7)
+    save('bark.wav', bark(), 0.7)
+    save('toll.wav', toll(), 0.8)
+    save('horn.wav', horn(), 0.6)
+    save('ring.wav', ring(), 0.5)
+    save('rain.wav', rain_loop(), 0.4, loop_fade=0.3)

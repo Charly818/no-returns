@@ -10,6 +10,32 @@ var plan_i := 0
 var plan2: Array = ["answer", "MASK", "records", "player", "UP", "tape", "masks", "deck", "mic", "DOWN", "garage", "GARAGE", "nika"]
 var plan2_i := 0
 var replayed := false
+var walked := false
+var town_i := 0
+## Town walk: [what, arg]. "go": teleport to a place and look at a point; "use": interact with a spot id;
+## "walk": hold forward for a while; "ev": force a chance event; "in"/"out": go through a door.
+var town_plan: Array = [
+	["shot", "town_start"], ["walk", 1.2], ["shot", "town_walked"],
+	["use", "shop_sign"], ["use", "shop_card"],
+	["go", [Vector2(-1.0, -3.0), PI]], ["use", "bus_ticket"], ["shot", "town_bus_stop"],
+	["go", [Vector2(75.0, -6.0), 0.0]], ["shot", "town_square"], ["use", "coin_85"], ["use", "npc_kioskwoman"],
+	["ev", "phone"], ["go", [Vector2(49.0, -27.0), PI]], ["use", "payphone"],
+	["go", [Vector2(-74.0, -12.0), 0.0]], ["shot", "town_school"],
+	["go", [Vector2(-7.0, -66.0), 0.0]], ["shot", "town_factory"], ["use", "factory_gate"],
+	["go", [Vector2(-120.0, -68.0), 0.0]], ["shot", "town_garages"], ["use", "garage_open"], ["use", "cassette_bs"],
+	["go", [Vector2(122.0, -66.0), 0.0]], ["shot", "town_station"],
+	["go", [Vector2(65.0, 11.5), PI]], ["shot", "town_church"], ["use", "npc_priest"],
+	["go", [Vector2(-50.0, 31.0), PI / 2.0]], ["shot", "town_khrush"], ["use", "npc_boy"],
+	["go", [Vector2(-65.0, 74.0), PI]], ["shot", "town_park"],
+	["go", [Vector2(40.0, 96.0), PI]], ["shot", "town_ravine"], ["walk", 3.0], ["shot", "town_bridge"],
+	["go", [Vector2(130.0, 8.0), PI]], ["shot", "town_kovali"], ["use", "kovali_garage"],
+	["go", [Vector2(-7.25, 4.2), PI]], ["use", "in_poshta"], ["shot", "town_in_poshta"], ["use", "old_letter"], ["use", "telegram"],
+	["finds", ""], ["use", "out_poshta"], ["shot", "town_out_poshta"],
+	["go", [Vector2(-20.0, -2.5), -PI / 2.0]], ["ev", "car"], ["wait", 1.2], ["shot", "town_ev_car"],
+	["ev", "figure"], ["wait", 0.5], ["shot", "town_ev_figure"], ["ev", "lamps"], ["wait", 0.6], ["shot", "town_ev_lamps"],
+	["ev", "rain"], ["wait", 1.0], ["shot", "town_ev_rain"], ["ev", "crows"], ["ev", "dog"], ["wait", 0.8], ["shot", "town_ev_dog"],
+	["taxi", ""],
+]
 var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "guitar", "mirror", "door"]
 var roam_i := 0
 var busy := false
@@ -53,6 +79,17 @@ func _step() -> void:
 	if main._await_tap:
 		await snap_once("01_title")
 		main.tapped.emit()
+		return
+	if main.walk and main.walk.done:
+		await get_tree().create_timer(0.4).timeout
+		await snap_once("town_99_card")
+		_log("END town; finds=%d events=%s" % [main.town.found.size(), str(main.walk.events_fired)])
+		get_tree().quit()
+		return
+	if main.card.visible and main.card_btn.visible and main.args.get("walk", "") == "1" and not walked:
+		walked = true
+		await snap_once("99_end")
+		main.card_btn2.pressed.emit()
 		return
 	if main.card.visible and main.card_btn.visible:
 		await snap_once("99_end")
@@ -111,6 +148,15 @@ func _step() -> void:
 				plan2_i = 0
 		_log("choose %d of %d" % [pick, n])
 		dlg._pick(pick)
+		return
+	var walk: TownWalk = main.walk
+	if walk and main.args.get("finds_shot", "1") == "1" and walk.finds.visible:
+		await get_tree().create_timer(0.3).timeout
+		await snap_once("town_finds")
+		walk.finds.hide_panel()
+		return
+	if walk and not walk.busy and not walk.done:
+		await _play_town(walk)
 		return
 	var roam: ShopRoam = main.roam
 	if roam and not roam.busy and not roam.done:
@@ -262,3 +308,65 @@ func _play_guitar(m2: MemoryGuitar) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("interact")
+
+
+func _play_town(w: TownWalk) -> void:
+	if town_i >= town_plan.size():
+		return
+	var st: Array = town_plan[town_i]
+	town_i += 1
+	match st[0]:
+		"shot":
+			await get_tree().create_timer(0.4).timeout
+			await snap_once(st[1])
+		"wait":
+			await get_tree().create_timer(float(st[1]) * Engine.time_scale).timeout
+		"walk":
+			var p0 := w.pos
+			Input.action_press("move_up")
+			await get_tree().create_timer(float(st[1]) * Engine.time_scale).timeout
+			Input.action_release("move_up")
+			_log("town walk %.1fs: %s -> %s (%.1f m)" % [st[1], p0, w.pos, p0.distance_to(w.pos)])
+		"go":
+			var g: Array = st[1]
+			w.pos = g[0]
+			w.yaw = g[1]
+			w.pitch = -0.02
+			w._apply_cam()
+			await get_tree().create_timer(0.3).timeout
+		"ev":
+			w.random_event(st[1])
+		"finds":
+			w._open_finds()
+		"taxi":
+			w.call_taxi()
+		"use":
+			var s = null
+			for x in w.town.spots:
+				if x.id == st[1]:
+					s = x
+			if s == null:
+				_log("town: no spot " + st[1])
+				return
+			if s.room != w.town.inside:
+				_log("town: spot %s is in room '%s', we are in '%s'" % [st[1], s.room, w.town.inside])
+				return
+			var at: Vector3 = s.at
+			# stand a little off the spot, facing it, on free ground
+			var best := Vector2(at.x, at.z)
+			for k in 16:
+				var a := TAU * k / 16.0
+				var q := Vector2(at.x, at.z) + Vector2(cos(a), sin(a)) * 1.3
+				if w._free(q):
+					best = q
+					break
+			w.pos = best
+			var d := Vector2(at.x, at.z) - best
+			w.yaw = atan2(-d.x, -d.y)
+			w._apply_cam()
+			await get_tree().create_timer(0.2).timeout
+			w._pick_target()
+			_log("town use %s: target=%s" % [st[1], w.current.id if w.current else "none"])
+			await snap_once("town_use_" + st[1])
+			if w.current and w.current.id == st[1]:
+				w.interact(w.current)

@@ -29,5 +29,5 @@ void fragment() {
 	vec3 c = albedo.rgb * COLOR.rgb * (1.0 - grime + grime * n);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = albedo.rgb * emission;
+	EMISSION = albedo.rgb * COLOR.rgb * emission;
 }
