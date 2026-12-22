@@ -50,6 +50,8 @@ var args := {}
 var result := {}
 var _await_tap := false
 var _card_next := 0
+## Things from earlier nights standing in the shop, by id ("box", "guitar"); each can be replayed.
+var shelf := {}
 
 
 func _ready() -> void:
@@ -355,8 +357,10 @@ func _run() -> void:
 			await night_two()
 			return
 		"guitar":
+			result = {"unjammed": true}
 			_shelve_box(true)
-			result = await guitar_phase()
+			await shop.place_item(Shop.make_guitar(5), GUITAR_REST_Y, Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)).scaled(Vector3.ONE * GUITAR_SCALE))
+			result.merge(await guitar_phase(), true)
 			await return_two()
 			return
 	var night := next_night
@@ -487,15 +491,13 @@ func memory_phase() -> Dictionary:
 	shop.cam.make_current()
 	_apply_palette(PAL_SHOP)
 	sfx.loop("drone_shop", -16.0, 1.5)
-	if res.get("unjammed", false):
-		if shop.item:
-			shop.item.queue_free()
-		var nb := Shop.make_music_box(false)
-		shop.add_child(nb)
-		nb.position = Vector3(0, 1.14, -0.12)
-		shop.item = nb
+	# the box comes back the way the memory left it
 	if shop.item:
-		shop.item.rotation = Vector3.ZERO
+		shop.item.queue_free()
+	var nb := Shop.make_music_box(not res.get("unjammed", false))
+	shop.add_child(nb)
+	nb.position = Vector3(0, 1.14, -0.12)
+	shop.item = nb
 	await dive_in()
 	return res
 
@@ -528,8 +530,10 @@ func return_phase() -> void:
 		await talk("Ганна", "widow", ["Заберіть її. Я більше не можу слухати цю тишу."])
 	await shop.customer_leave()
 	await shop.move_item_to_shelf()
+	shelf["box"] = shop.item
 	await think(["Ще одна річ на полиці.", "Товар поверненню не підлягає."])
-	var how := await roam_phase()
+	var how := await roam_until_done(1)
+	unjammed = result.get("unjammed", false)
 	var deaths: int = result.get("deaths", 0)
 	var stat := "Музика стихала у спогаді %d %s." % [deaths, times_word(deaths)] if deaths > 0 else "Ви жодного разу не дали музиці стихнути."
 	if unjammed:
@@ -554,8 +558,50 @@ func return_phase() -> void:
 		await end_screen("Скринька мовчить. Ніхто не прийшов.", stat, 1)
 
 
-## Free walk around the shop before dawn. Returns "door" (closed early) or "time".
-func roam_phase() -> String:
+## Walks the shop until the night ends; touching a shelved thing again replays its memory first.
+func roam_until_done(night: int) -> String:
+	var intro := true
+	while true:
+		var how := await roam_phase(night, intro)
+		intro = false
+		if not how.begins_with("replay_"):
+			return how
+		await replay(how.trim_prefix("replay_"))
+	return "time"
+
+
+## Lives a shelved thing's memory again. The new outcome replaces the old one, here and in the save.
+func replay(id: String) -> void:
+	var node: Node3D = shelf[id]
+	var xf := node.transform
+	var saved: Node3D = shop.item
+	shop.item = node
+	sfx.box_stop()
+	await think(["Речі пам'ятають усе. І щоразу дають ще одну спробу."])
+	if id == "box":
+		var res := await memory_phase()
+		result["unjammed"] = res.get("unjammed", false)
+		save_progress({"unjammed": result.unjammed})
+	else:
+		var res := await guitar_phase()
+		result["recorded"] = res.get("recorded", false)
+		if load_progress().get("night2", false):
+			save_progress({"recorded": result.recorded})
+	var nn: Node3D = shop.item
+	nn.transform = xf
+	shelf[id] = nn
+	shop.item = nn if saved == node else saved
+	if result.get("unjammed", false):
+		nn = shelf.get("box")
+		if nn:
+			nn.set_meta("playing", true)
+			(nn.get_node("Lid") as Node3D).rotation.x = -1.3
+		sfx.box_start()
+	await think(["Я знову в крамниці. Годинник, як і завжди, показує 3:17."])
+
+
+## Free walk around the shop before dawn. Returns "door" (closed early), "time" or "replay_<id>".
+func roam_phase(night := 1, intro := true) -> String:
 	await tween_post("darken", 0.0, 1.0, 0.6)
 	roam = ShopRoam.new()
 	roam.main = self
@@ -568,11 +614,15 @@ func roam_phase() -> String:
 	roam.hud_root = hud_root
 	roam.use_touch = use_touch
 	roam.unjammed = result.get("unjammed", false)
+	roam.recorded = result.get("recorded", false)
+	roam.items = shelf
+	roam.night = night
 	add_child(roam)
 	roam.begin()
 	inspect.shop = shop
 	await tween_post("darken", 1.0, 0.0, 0.8)
-	await think(["До світанку ще є час.", "Можна пройтися крамницею. Подивитися, що в мене назбиралося."])
+	if intro:
+		await think(["До світанку ще є час.", "Можна пройтися крамницею. Подивитися, що в мене назбиралося."])
 	roam.busy = false
 	var how: String = await roam.finished
 	await tween_post("darken", 0.0, 1.0, 0.7)
@@ -613,6 +663,7 @@ func end_screen(sub: String, stat: String, night := 1) -> void:
 ## Night One's music box on its shelf, playing or silent the way the player left it.
 func _shelve_box(unjammed: bool) -> void:
 	var b := Shop.make_music_box(not unjammed)
+	shelf["box"] = b
 	shop.add_child(b)
 	b.position = Vector3(-2.9, 1.42, -2.3)
 	b.rotation = Vector3(0, PI / 2, 0)
@@ -634,8 +685,11 @@ static func make_nika() -> Node3D:
 
 func night_two() -> void:
 	var prog := load_progress()
-	result = {}
-	_shelve_box(prog.get("unjammed", false))
+	result = {"unjammed": prog.get("unjammed", false)}
+	_shelve_box(result.unjammed)
+	if result.unjammed:
+		sfx.box_volume = -16.0
+		sfx.box_start()
 	await show_card("НІЧ ДРУГА", "Сивий Яр. 3:17")
 	await think(["Знову 3:17.", "Скринька на полиці ледь чутно дзенькає. Ганна по неї так і не повернулася." if prog.get("unjammed", false) else "Скринька на полиці мовчить. Ганна по неї так і не повернулася."])
 	await wait(0.8)
@@ -669,11 +723,12 @@ func night_two() -> void:
 	await talk("Ніка", "nika", ["То що, візьмете?"])
 	await dlg.choose(["Торкнутися гітари"])
 	dlg.hide_box()
-	result = await guitar_phase()
+	result.merge(await guitar_phase(), true)
 	await return_two()
 
 
 func guitar_phase() -> Dictionary:
+	sfx.box_stop()
 	await dive_out()
 	vp.remove_child(shop)
 	sfx.stop_loop("drone_shop", 0.5)
@@ -703,6 +758,11 @@ func guitar_phase() -> Dictionary:
 	shop.cam.make_current()
 	_apply_palette(PAL_SHOP)
 	sfx.loop("drone_shop", -16.0, 1.5)
+	var old_tape := shop.item.get_node_or_null("Tape") if shop.item else null
+	if old_tape:
+		old_tape.free()
+	if result.get("unjammed", false):
+		sfx.box_start()
 	if res.get("recorded", false) and shop.item:
 		# what was changed there is here now: a cassette tucked under the strings
 		var tape := Gfx.box(shop.item, Vector3(0.1, 0.064, 0.012), Vector3(0.0, 0.0, 0.04), Color(0.86, 0.84, 0.78))
@@ -710,6 +770,19 @@ func guitar_phase() -> Dictionary:
 		Gfx.label(tape, "НІКО,\nВЕРТАЙСЯ", Vector3(0, 0.0, 0.007), 0.0004, Color(0.15, 0.1, 0.08), 32)
 	await dive_in()
 	return res
+
+
+## The guitar goes up on the wall by the left shelves, neck up.
+func shelve_guitar() -> void:
+	var g: Node3D = shop.item
+	if g == null:
+		return
+	var to := Transform3D(Basis(Vector3.UP, PI / 2).scaled(Vector3.ONE * GUITAR_SCALE), Vector3(-2.85, 1.45, -3.5))
+	var tw := create_tween()
+	tw.tween_property(g, "transform", to, 1.2).set_trans(Tween.TRANS_SINE)
+	await tw.finished
+	shelf["guitar"] = g
+	shop.item = null
 
 
 func return_two() -> void:
@@ -741,7 +814,10 @@ func return_two() -> void:
 	else:
 		await talk("Ніка", "nika", ["Візьміть її. Може, хоч у вас вона колись заграє."])
 	await shop.customer_leave()
+	await shelve_guitar()
 	await think(["На підлозі біля прилавка лишилася калюжа. Вона не висихає.", "Ще одна річ у крамниці. Товар поверненню не підлягає."])
+	await roam_until_done(2)
+	recorded = result.get("recorded", false)
 	var deaths: int = result.get("deaths", 0)
 	var stat := "Маска діставала вас %d %s." % [deaths, times_word(deaths)] if deaths > 0 else "Маска жодного разу вас не дістала."
 	if recorded:

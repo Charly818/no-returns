@@ -35,6 +35,8 @@ func _init() -> void:
 	await test_touch()
 	await test_nursery_window()
 	await test_item_stays_on_counter()
+	await test_guitar_memory()
+	test_progress_save()
 	print("tests: %d passed, %d failed" % [passed, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -334,3 +336,59 @@ func test_times_word() -> void:
 	var want := {1: "раз", 2: "рази", 4: "рази", 5: "разів", 11: "разів", 12: "разів", 21: "раз", 22: "рази"}
 	for n in want:
 		check(M.times_word(n) == want[n], "%d %s" % [n, want[n]])
+
+
+func test_guitar_memory() -> void:
+	# the stairs are a door with two ends: the way up leads to the hall's stair foot, then teleports
+	var wp: Array = MemoryGuitar.next_waypoint("living", "denys", Vector3(1, 0, 1), Vector3(MemoryGuitar.UP + 9, 0, 4))
+	check(Vector2(wp[0].x, wp[0].z).distance_to(Vector2(4, 2.5)) < 0.01, "living -> upstairs goes through the hall door first")
+	var at_stairs: Array = MemoryGuitar.next_waypoint("hall", "denys", Vector3(5.5, 0, 0.9), Vector3(MemoryGuitar.UP + 9, 0, 4))
+	check(at_stairs[1] != Vector3.INF and absf(at_stairs[1].x - (MemoryGuitar.UP + 5.5)) < 0.01, "at the stair foot the Mask goes upstairs")
+	check(MemoryGuitar.room_of(Vector3(MemoryGuitar.UP + 2, 0, 2)) == "nika", "upstairs rooms are found")
+	var mg := MemoryGuitar.new()
+	var hud := Control.new()
+	root.add_child(hud)
+	var sfx := Sfx.new()
+	root.add_child(sfx)
+	mg.hud_root = hud
+	mg.sfx = sfx
+	mg.touch = TouchControls.new()
+	root.add_child(mg)
+	mg.set_process(false)
+	mg.set_physics_process(false)
+	await physics_frame
+	# every room is reachable on foot from the hall, the garage only once its door opens
+	for r in MemoryGuitar.ROOMS:
+		var w: Array = MemoryGuitar.next_waypoint("hall", r, Vector3(5.5, 0, 6), Vector3.ZERO)
+		check(w.size() == 2, "route from hall to " + r)
+	# the guitar drives the Mask away
+	mg.hum_active = true
+	mg.busy = false
+	mg.player.global_position = Vector3(5.5, 0, 6.5)
+	mg._spawn_mask()
+	mg.hum.global_position = Vector3(5.5, 0, 3.5)
+	mg._hum_room = "hall"
+	mg.playing = true
+	mg._update_hum(0.1)
+	check(mg.hum_state == "flee", "playing the guitar near the Mask makes it flee (%s)" % mg.hum_state)
+	# without music it crawls in and gets you
+	mg._spawn_mask()
+	mg.playing = false
+	mg.hum.global_position = Vector3(5.5, 0, 5.5)
+	mg._hum_room = "hall"
+	check(mg.danger_level() > 0.8, "HUD danger is high when it is close")
+	# the garage stays shut until all three things are found
+	check(not mg.garage_open and mg.garage_col.disabled == false, "garage starts locked")
+	mg.queue_free()
+	await process_frame
+	hud.queue_free()
+	sfx.queue_free()
+
+
+func test_progress_save() -> void:
+	var M = load("res://scripts/main.gd")
+	var before: Dictionary = M.load_progress()
+	M.save_progress({"night1": true, "unjammed": true})
+	var p: Dictionary = M.load_progress()
+	check(p.get("night1") == true and p.get("unjammed") == true, "progress saves and loads")
+	M.save_progress({"night1": before.get("night1", false), "unjammed": before.get("unjammed", false)})

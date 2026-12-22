@@ -48,6 +48,10 @@ var _last_step := 0
 var _dragging := false
 var _radio_on := false
 var _events := {}
+## Things brought in on earlier nights, by id ("box", "guitar"). Touching one again replays its memory.
+var items := {}
+var night := 1
+var recorded := false
 
 
 class Hud:
@@ -155,8 +159,10 @@ func _build_spots() -> void:
 	_spot("letter", "Лист без зворотної адреси", Vector3(-0.45, 1.07, 0.25), "Перечитати")
 	_spot("ledger", "Книга обліку", Vector3(0.85, 1.08, 0.15), "Відкрити")
 	_spot("callbell", "Дзвоник на прилавку", Vector3(1.35, 1.1, 0.2), "Натиснути")
-	if shop.item:
-		_spot("box", "Музична скринька", shop.item.global_position)
+	if items.get("box"):
+		_spot("box", "Музична скринька", (items.box as Node3D).global_position)
+	if items.get("guitar"):
+		_spot("guitar", "Гітара Ніки", (items.guitar as Node3D).global_position)
 	_spot("ring", "Обручка", shop.curios.ring.global_position)
 	_spot("radio", "Радіоприймач", shop.curios.radio.global_position)
 	_spot("camera", "Фотоапарат", shop.curios.camera.global_position)
@@ -310,8 +316,8 @@ func _pick_target() -> void:
 
 func _update_audio() -> void:
 	# the music box is louder the closer you stand; the radio hisses when you pass it
-	if unjammed and shop.item:
-		var bp := shop.item.global_position
+	if unjammed and items.get("box"):
+		var bp: Vector3 = (items.box as Node3D).global_position
 		var d := Vector2(bp.x, bp.z).distance_to(pos)
 		sfx.box_volume = lerpf(-5.0, -19.0, clampf(d / 7.0, 0.0, 1.0))
 	var rp: Vector3 = shop.curios.radio.global_position
@@ -363,7 +369,10 @@ func _interact(s: Dictionary) -> void:
 			await _think(["Хтось знав про скриньку раніше, ніж Ганна відчинила двері."])
 		"ledger":
 			sfx.play("paper", -4.0, 0.9)
-			await _think(["Книга обліку. Остання сторінка:", "«Музична скринька. Ганна. Ціна: 0».", "Почерк мій. Але я цього ще не писав.", "Рядком нижче, тим самим чорнилом: «Обручка»."])
+			if night >= 2:
+				await _think(["Книга обліку. Нова сторінка:", "«Гітара саморобна. Ніка. Ціна: 0».", "І знову рядком нижче, тим самим чорнилом: «Обручка». Вона ще чекає."])
+			else:
+				await _think(["Книга обліку. Остання сторінка:", "«Музична скринька. Ганна. Ціна: 0».", "Почерк мій. Але я цього ще не писав.", "Рядком нижче, тим самим чорнилом: «Обручка»."])
 		"callbell":
 			sfx.play("bell", -6.0, 1.7)
 			if not _events.has("callbell"):
@@ -371,9 +380,20 @@ func _interact(s: Dictionary) -> void:
 				await _think(["Дзень.", "З підсобки ніхто не вийде. Я тут один. Завжди був один."])
 		"box":
 			if unjammed:
-				await _closeup(shop.item, 0.5, ["Вона все ще грає. Фігурка крутиться, ніби когось виглядає.", "Ключ рівний. Наче його ніколи й не гнули."])
+				await _closeup(items.box, 0.5, ["Вона все ще грає. Фігурка крутиться, ніби когось виглядає.", "Ключ рівний. Наче його ніколи й не гнули."])
 			else:
-				await _closeup(shop.item, 0.5, ["Мовчить. Ключ так і лишився погнутим.", "На дні те саме слово: «ПРОБАЧ». Тепер я знаю, кому він це писав."])
+				await _closeup(items.box, 0.5, ["Мовчить. Ключ так і лишився погнутим.", "На дні те саме слово: «ПРОБАЧ». Тепер я знаю, кому він це писав."])
+			if await _offer_replay("скриньки"):
+				_finish("replay_box")
+				return
+		"guitar":
+			if recorded:
+				await _closeup(items.guitar, 0.6, ["Під струнами — касета: «НІКО, ВЕРТАЙСЯ».", "Якщо прислухатися, гітара ледь чутно гуде. Ніби хтось грає на ній дуже далеко."])
+			else:
+				await _closeup(items.guitar, 0.6, ["П'ять струн. Гриф досі вологий.", "На звороті: «К + Н. Гурт назавжди». Гурт, який так і не зіграв жодного концерту."])
+			if await _offer_replay("гітари"):
+				_finish("replay_guitar")
+				return
 		"ring":
 			await _closeup(shop.curios.ring, 0.24, ["Обручка в оксамитовій коробочці. Не пам'ятаю, хто її приніс.", "Коробочка зсередини вогка. Від неї пахне річковою водою."])
 		"radio":
@@ -398,6 +418,14 @@ func _interact(s: Dictionary) -> void:
 				_finish("door")
 				return
 	busy = false
+
+
+## Речі пам'ятають: touch it again and the memory opens again, with one more try.
+func _offer_replay(what: String) -> bool:
+	await _think(["Пальці знову поколює, як тоді. Спогад %s ще не відпустив мене." % what])
+	var c := await dlg.choose(["Торкнутися знову (пережити спогад ще раз)", "Покласти на місце"])
+	dlg.hide_box()
+	return c == 0
 
 
 ## Bring a copy of the object up to the eyes, let the player turn it, then put it back.

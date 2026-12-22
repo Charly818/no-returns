@@ -9,7 +9,8 @@ var plan: Array = ["d4", "box", "d1", "d2", "d3", "nursery", "ENTER", "bed", "wi
 var plan_i := 0
 var plan2: Array = ["answer", "MASK", "records", "player", "UP", "tape", "masks", "deck", "mic", "DOWN", "garage", "GARAGE", "nika"]
 var plan2_i := 0
-var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "mirror", "door"]
+var replayed := false
+var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "guitar", "mirror", "door"]
 var roam_i := 0
 var busy := false
 var t := 0.0
@@ -96,6 +97,18 @@ func _step() -> void:
 		await snap_once("choice_%d" % taken.size())
 		var n: int = dlg.choices.get_child_count()
 		var pick := mini(choice, n - 1)
+		var first: Button = dlg.choices.get_child(0) as Button
+		if first and first.text.contains("Ніч друга"):
+			pick = 0 if main.args.get("night", "1") == "2" else 1
+		elif first and first.text.contains("Торкнутися знову"):
+			# replay a shelved memory once if asked to (replay=box|guitar), otherwise put it back
+			var want: String = main.args.get("replay", "")
+			pick = 1
+			if want != "" and not replayed and main.roam and main.roam.current and main.roam.current.id == want:
+				replayed = true
+				pick = 0
+				plan_i = 0
+				plan2_i = 0
 		_log("choose %d of %d" % [pick, n])
 		dlg._pick(pick)
 		return
@@ -137,6 +150,8 @@ func _play_roam(roam: ShopRoam) -> void:
 	var id: String = roam_plan[roam_i]
 	roam_i += 1
 	var s: Dictionary = roam.debug_face(id)
+	if s.is_empty():
+		return
 	await get_tree().create_timer(0.3).timeout
 	roam._pick_target()
 	_log("roam at %s, target=%s" % [id, roam.current.id if roam.current else "none"])
