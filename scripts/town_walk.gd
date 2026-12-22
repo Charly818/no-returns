@@ -58,7 +58,12 @@ var _movers: Array = []
 var _rain: CPUParticles3D
 var _fx_lights: Array = []
 var _figure: Node3D
+var _figure_t := 0.0
 var events_fired: Array = []
+var map: MapPanel
+var _idle_in := 45.0
+var _idle_i := 0
+var _still := 0.0
 
 
 class Hud:
@@ -91,7 +96,7 @@ class Hud:
 		keys.offset_left = 40
 		keys.offset_top = -46
 		keys.offset_right = 1240
-		keys.text = "WASD — хода · Shift — бігти · миша / ←→ — огляд · E — дія · Tab — знахідки · T — таксі до крамниці"
+		keys.text = "WASD — хода · Shift — бігти · миша / ←→ — огляд · E — дія · M — мапа · Tab — знахідки · T — таксі"
 
 	func _bottom(l: Label, top: float, bottom: float) -> void:
 		l.anchor_left = 0.5
@@ -227,11 +232,110 @@ class FindsPanel:
 			hide_panel()
 
 
+## A hand-drawn map of the town: streets, places, houses you can enter, and where you are.
+class MapPanel:
+	extends ColorRect
+	signal closed
+	var w
+
+	func _init(walk) -> void:
+		w = walk
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		color = Color(0.03, 0.03, 0.03, 0.94)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		visible = false
+
+	func open() -> void:
+		visible = true
+		queue_redraw()
+
+	func _gui_input(e: InputEvent) -> void:
+		if visible and ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)):
+			accept_event()
+			visible = false
+			closed.emit()
+
+	func _unhandled_input(e: InputEvent) -> void:
+		if visible and (e.is_action_pressed("ui_cancel") or e.is_action_pressed("map") or e.is_action_pressed("interact")):
+			get_viewport().set_input_as_handled()
+			visible = false
+			closed.emit()
+
+	func to_map(p: Vector2) -> Vector2:
+		var r := _rect()
+		return r.position + Vector2((p.x + 150.0) / 300.0 * r.size.x, (p.y + 112.0) / 262.0 * r.size.y)
+
+	func _rect() -> Rect2:
+		var m := 50.0
+		var h := size.y - m * 2.0 - 30.0
+		var wd := minf(size.x - m * 2.0, h * 300.0 / 262.0)
+		h = wd * 262.0 / 300.0
+		return Rect2((size.x - wd) / 2.0, m, wd, h)
+
+	func _draw() -> void:
+		var r := _rect()
+		var paper := Color(0.78, 0.74, 0.64)
+		var ink := Color(0.22, 0.18, 0.15)
+		draw_rect(r.grow(10), Color(0.55, 0.5, 0.42))
+		draw_rect(r, paper)
+		var font := ThemeDB.fallback_font
+		var k := r.size.x / 300.0
+		# the ravine and the river
+		draw_rect(Rect2(to_map(Vector2(-150, 100)), Vector2(r.size.x, 50 * k)), Color(0.55, 0.58, 0.58))
+		draw_line(to_map(Vector2(-150, 125)), to_map(Vector2(150, 125)), Color(0.35, 0.45, 0.55), 4.0)
+		# rails
+		draw_line(to_map(Vector2(-150, -106)), to_map(Vector2(150, -106)), ink, 2.0)
+		for x in range(-148, 150, 6):
+			draw_line(to_map(Vector2(x, -107.5)), to_map(Vector2(x, -104.5)), ink, 1.0)
+		# streets
+		for z in Town.HZ:
+			draw_line(to_map(Vector2(-150, z)), to_map(Vector2(150, z)), Color(0.4, 0.38, 0.36), 8.0 * k * 2.0)
+		for x in Town.VX:
+			draw_line(to_map(Vector2(x, -104)), to_map(Vector2(x, 100)), Color(0.4, 0.38, 0.36), 8.0 * k * 2.0)
+		draw_line(to_map(Vector2(40, 100)), to_map(Vector2(40, 148)), Color(0.45, 0.42, 0.38), 6.0 * k * 2.0)
+		for i in Town.HZ.size():
+			draw_string(font, to_map(Vector2(-146, Town.HZ[i] - 5)), Town.STREET_NAMES["h%d" % i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+		for i in Town.VX.size():
+			var p := to_map(Vector2(Town.VX[i] + 5, -96))
+			draw_set_transform(p, PI / 2.0)
+			draw_string(font, Vector2.ZERO, Town.STREET_NAMES["v%d" % i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+			draw_set_transform(Vector2.ZERO)
+		# places
+		for id in w.PLACE_NAMES:
+			if not w.town.zones.has(id) or id in ["start", "north_rails"]:
+				continue
+			var z: Dictionary = w.town.zones[id]
+			var p := to_map(z.at)
+			var name: String = w.PLACE_NAMES[id]
+			var sz := font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+			draw_circle(p, 3.0, ink)
+			draw_string(font, p + Vector2(-sz.x / 2.0, -6), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
+		# doors you can walk into, and the shop
+		for s in w.town.spots:
+			if s.kind == "door":
+				var p := to_map(Vector2(s.at.x, s.at.z))
+				draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color(0.55, 0.25, 0.15))
+		var shop := to_map(Vector2(Town.SHOP_X, 7))
+		draw_rect(Rect2(shop - Vector2(6, 6), Vector2(12, 12)), Color(0.6, 0.15, 0.1))
+		draw_string(font, shop + Vector2(10, 18), "СКУПКА", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.6, 0.15, 0.1))
+		# you
+		var me: Vector2 = w.pos if w.town.inside == "" else w.town.interiors[w.town.inside].exit
+		var mp := to_map(me)
+		var f := Vector2(-sin(w.yaw), -cos(w.yaw))
+		var side := Vector2(f.y, -f.x)
+		draw_colored_polygon(PackedVector2Array([mp + f * 14.0, mp - f * 7.0 + side * 7.0, mp - f * 7.0 - side * 7.0]), Color(0.75, 0.1, 0.08))
+		draw_string(font, Vector2(r.position.x, r.end.y + 34), "СИВИЙ ЯР · ■ — можна зайти · ▲ — ви тут · торкніться, щоб закрити", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.76, 0.68))
+
+
 func begin() -> void:
 	hud = Hud.new(self)
 	hud_root.add_child(hud)
 	finds = FindsPanel.new(self)
 	hud_root.add_child(finds)
+	map = MapPanel.new(self)
+	hud_root.add_child(map)
 	touch.look_enabled = true
 	touch.show_wind = false
 	touch.set_town_buttons(true)
@@ -248,6 +352,8 @@ func end_walk() -> void:
 		hud.queue_free()
 	if finds:
 		finds.queue_free()
+	if map:
+		map.queue_free()
 	touch.set_town_buttons(false)
 	touch.look_enabled = false
 	touch.show_wind = true
@@ -297,6 +403,7 @@ func _process(delta: float) -> void:
 	_update_movers(delta)
 	town.update_people(delta, pos)
 	_update_phone(delta)
+	_update_figure(delta)
 	if busy:
 		_release_mouse()
 		return
@@ -308,8 +415,11 @@ func _process(delta: float) -> void:
 	if _event_in <= 0.0 and town.inside == "":
 		_event_in = randf_range(EVENT_MIN, EVENT_MAX)
 		random_event()
+	_idle_thoughts(delta)
 	if Input.is_action_just_pressed("finds"):
 		_open_finds()
+	elif Input.is_action_just_pressed("map"):
+		open_map()
 	elif Input.is_action_just_pressed("taxi"):
 		call_taxi()
 	elif current and Input.is_action_just_pressed("interact"):
@@ -548,6 +658,25 @@ func _inside_thought(room: String) -> String:
 		"gastronom": "Вітрини світяться, продавчинь нема. Хліб теплий.",
 		"station": "Зал очікування. Тут, мабуть, і чекають — тільки не знають чого.",
 	}.get(room, "")
+
+
+func open_map() -> void:
+	busy = true
+	_release_mouse()
+	map.open()
+	await map.closed
+	busy = false
+
+
+## Every so often, when nothing else is being said, a stray thought.
+func _idle_thoughts(delta: float) -> void:
+	if not _subs.is_empty():
+		return
+	_idle_in -= delta
+	if _idle_in <= 0.0:
+		_idle_in = randf_range(40.0, 70.0)
+		murmur([TownText.IDLE[_idle_i % TownText.IDLE.size()]])
+		_idle_i += 1
 
 
 func _open_finds() -> void:
@@ -796,13 +925,19 @@ func _ev_figure() -> void:
 	town.add_child(_figure)
 	sfx.play("heartbeat", -10.0)
 	murmur(["У кінці вулиці хтось стоїть. Не рухається. Дивиться на мене."])
-	var f := _figure
-	for i in 40:
-		get_tree().create_timer(i * 0.3).timeout.connect(func():
-			if is_instance_valid(f) and (Vector2(f.position.x, f.position.z).distance_to(pos) < 16.0 or i == 39):
-				f.queue_free()
-				if i < 39:
-					murmur(["...І нікого. Тільки туман поворухнувся на тому місці."]))
+	_figure_t = 12.0
+
+
+func _update_figure(delta: float) -> void:
+	if _figure == null:
+		return
+	_figure_t -= delta
+	var near := Vector2(_figure.position.x, _figure.position.z).distance_to(pos) < 16.0
+	if near or _figure_t <= 0.0:
+		_figure.queue_free()
+		_figure = null
+		if near:
+			murmur(["...І нікого. Тільки туман поворухнувся на тому місці."])
 
 
 func _ev_lamps() -> void:
@@ -822,7 +957,6 @@ func _ev_lamps() -> void:
 		for k in 6:
 			tw.tween_property(l, "light_energy", randf_range(1.2, 2.2), 0.08)
 			tw.tween_property(l, "light_energy", 0.1, randf_range(0.05, 0.3))
-		tw.tween_callback(func(): bulb.visible = true)
 		tw.tween_property(l, "light_energy", 1.8, 0.2)
 		tw.tween_interval(8.0)
 		tw.tween_property(l, "light_energy", 0.0, 1.0)
@@ -833,7 +967,7 @@ func _ev_lamps() -> void:
 
 func _ev_rain() -> void:
 	_rain = CPUParticles3D.new()
-	_rain.amount = 260
+	_rain.amount = 420
 	_rain.lifetime = 0.9
 	_rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_rain.emission_box_extents = Vector3(9, 0.5, 9)
@@ -844,9 +978,9 @@ func _ev_rain() -> void:
 	_rain.initial_velocity_max = 12.0
 	_rain.local_coords = false
 	var dm := BoxMesh.new()
-	dm.size = Vector3(0.04, 0.5, 0.04)
+	dm.size = Vector3(0.025, 0.4, 0.025)
 	_rain.mesh = dm
-	_rain.material_override = Gfx.mat(Color(0.85, 0.9, 0.95), 0.6, 0.0)
+	_rain.material_override = Gfx.mat(Color(0.78, 0.82, 0.86), 0.25, 0.0)
 	_rain.position = Vector3(0, 7, 0)
 	town.cam.add_child(_rain)
 	sfx.loop("rain", -14.0, 3.0)

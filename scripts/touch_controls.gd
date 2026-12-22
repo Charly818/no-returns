@@ -29,6 +29,7 @@ func _ready() -> void:
 		{"action": "wind", "label": "ЗАВЕСТИ", "r": 66.0, "off": Vector2(-320, -100), "idx": -1, "fs": 21},
 		{"action": "taxi", "label": "ТАКСІ", "r": 54.0, "off": Vector2(-90, 100), "idx": -1, "fs": 20, "top": true, "town": true},
 		{"action": "finds", "label": "ЗНАХІДКИ", "r": 64.0, "off": Vector2(-240, 100), "idx": -1, "fs": 16, "top": true, "town": true},
+		{"action": "map", "label": "МАПА", "r": 54.0, "off": Vector2(-390, 100), "idx": -1, "fs": 20, "top": true, "town": true},
 	]
 
 

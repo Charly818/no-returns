@@ -135,7 +135,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"interact": [KEY_E, KEY_SPACE], "wind": [KEY_R],
-		"taxi": [KEY_T], "finds": [KEY_TAB, KEY_I], "run": [KEY_SHIFT],
+		"taxi": [KEY_T], "finds": [KEY_TAB, KEY_I], "run": [KEY_SHIFT], "map": [KEY_M],
 		# first person (shop walk): A/D strafe, arrows turn
 		"strafe_left": [KEY_A], "strafe_right": [KEY_D],
 		"turn_left": [KEY_LEFT], "turn_right": [KEY_RIGHT],

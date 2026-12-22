@@ -30,11 +30,17 @@ var town_plan: Array = [
 	["go", [Vector2(40.0, 96.0), PI]], ["shot", "town_ravine"], ["walk", 3.0], ["shot", "town_bridge"],
 	["go", [Vector2(130.0, 8.0), PI]], ["shot", "town_kovali"], ["use", "kovali_garage"],
 	["go", [Vector2(-7.25, 4.2), PI]], ["use", "in_poshta"], ["shot", "town_in_poshta"], ["use", "old_letter"], ["use", "telegram"],
-	["finds", ""], ["use", "out_poshta"], ["shot", "town_out_poshta"],
+	["finds", ""], ["map", ""], ["use", "out_poshta"], ["shot", "town_out_poshta"],
 	["go", [Vector2(-20.0, -2.5), -PI / 2.0]], ["ev", "car"], ["wait", 1.2], ["shot", "town_ev_car"],
 	["ev", "figure"], ["wait", 0.5], ["shot", "town_ev_figure"], ["ev", "lamps"], ["wait", 0.6], ["shot", "town_ev_lamps"],
 	["ev", "rain"], ["wait", 1.0], ["shot", "town_ev_rain"], ["ev", "crows"], ["ev", "dog"], ["wait", 0.8], ["shot", "town_ev_dog"],
-	["taxi", ""],
+	["go", [Vector2(-20.0, -3.5), PI / 2.0]], ["ev", "car"], ["wait", 2.2], ["shot", "town_ev_car2"],
+	["go", [Vector2(60.0, -12.0), -2.6]], ["shot", "town_square_wide"],
+	["go", [Vector2(-60.0, 50.0), -0.4]], ["shot", "town_courtyard"],
+	["go", [Vector2(-115.0, 70.5), PI]], ["shot", "town_cemetery"],
+	["go", [Vector2(-100.0, 62.0), 2.4]], ["shot", "town_hanna"],
+	["go", [Vector2(30.0, -66.0), -0.3]], ["shot", "town_chimney"],
+	["taxi", ""], ["wait", 1.6], ["shot", "town_taxi"],
 ]
 var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "guitar", "mirror", "door"]
 var roam_i := 0
@@ -50,6 +56,12 @@ func _ready() -> void:
 	choice = int(main.args.get("choice", "0"))
 	death_test = main.args.get("test") == "death"
 	Engine.time_scale = float(main.args.get("speed", "3"))
+	if main.args.get("fresh", "") == "1":
+		var cf := ConfigFile.new()
+		cf.load(main.SAVE_PATH)
+		if cf.has_section("finds"):
+			cf.erase_section("finds")
+		cf.save(main.SAVE_PATH)
 
 
 func _log(s: String) -> void:
@@ -338,8 +350,15 @@ func _play_town(w: TownWalk) -> void:
 			w.random_event(st[1])
 		"finds":
 			w._open_finds()
+		"map":
+			w.open_map()
+			await get_tree().create_timer(0.4).timeout
+			await snap_once("town_map")
+			w.map.visible = false
+			w.map.closed.emit()
 		"taxi":
 			w.call_taxi()
+			await get_tree().create_timer(0.2).timeout
 		"use":
 			var s = null
 			for x in w.town.spots:
