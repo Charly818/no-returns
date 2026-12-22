@@ -3,7 +3,7 @@ extends Node
 ## Sound: one-shots from a pool, fading loops, and the music box sequencer.
 
 const NAMES := ["tine", "bell", "tick", "step", "static", "drone_shop", "drone_mem", "stinger", "blip",
-	"thud", "buzz", "unlock", "jam", "door", "paper", "heartbeat"]
+	"thud", "buzz", "unlock", "jam", "door", "paper", "heartbeat", "hum", "creak", "chord", "riff", "click"]
 
 ## Oli's lullaby, in semitones from A4. -99 = rest. The first four notes open the nursery lock.
 const MELODY := [0, 3, 7, 5, 3, 2, 0, -99, -5, 0, 2, 3, 2, -2, 0, -99]

@@ -7,6 +7,8 @@ var shots := ""
 var taken := {}
 var plan: Array = ["d4", "box", "d1", "d2", "d3", "nursery", "ENTER", "bed", "window", "stand"]
 var plan_i := 0
+var plan2: Array = ["answer", "MASK", "records", "player", "UP", "tape", "masks", "deck", "mic", "DOWN", "garage", "GARAGE", "nika"]
+var plan2_i := 0
 var roam_plan: Array = ["letter", "ledger", "ring", "radio", "camera", "box", "mirror", "door"]
 var roam_i := 0
 var busy := false
@@ -113,6 +115,11 @@ func _step() -> void:
 		await snap_once("mem_vision")
 	if mem and not mem.busy and not mem.done:
 		await _play_memory(mem)
+	var m2: MemoryGuitar = main.mem2
+	if m2 and m2.done and m2.nika.visible:
+		await snap_once("m2_finale")
+	if m2 and not m2.busy and not m2.done:
+		await _play_guitar(m2)
 
 
 func _play_roam(roam: ShopRoam) -> void:
@@ -182,3 +189,61 @@ func _play_memory(mem: MemoryBox) -> void:
 	await get_tree().physics_frame
 	Input.action_release("interact")
 	plan_i += 1
+
+
+func _m2_goto(m2: MemoryGuitar, p: Vector3) -> void:
+	m2.player.global_position = p
+	m2.player.velocity = Vector3.ZERO
+	m2._snap_cam()
+	await get_tree().create_timer(0.4).timeout
+
+
+func _play_guitar(m2: MemoryGuitar) -> void:
+	if not taken.has("m2_start"):
+		await snap_once("m2_start")
+	# keep the Mask out of the way while the autopilot runs errands (it is tested on its own)
+	if m2.hum_active and m2.hum_state == "away" and plan2_i > 1:
+		m2.hum_timer = 99.0
+	if plan2_i >= plan2.size():
+		return
+	var id: String = plan2[plan2_i]
+	plan2_i += 1
+	match id:
+		"MASK":
+			m2.hum_timer = 0.0
+			await get_tree().create_timer(0.2).timeout
+			m2.hum.global_position = m2.player.global_position + Vector3(0.0, 0, -2.4)
+			m2.hmodel.global_position = m2.hum.global_position
+			m2.hum_state = "crawl"
+			await get_tree().create_timer(0.5).timeout
+			await snap_once("m2_mask")
+			Input.action_press("wind")
+			await get_tree().create_timer(1.2).timeout
+			await snap_once("m2_playing")
+			Input.action_release("wind")
+			_log("mask after guitar: state=%s deaths=%d" % [m2.hum_state, m2.deaths])
+			return
+		"UP":
+			await _m2_goto(m2, Vector3(MemoryGuitar.UP + 5.5, 0, 3.4))
+			await snap_once("m2_upstairs")
+			return
+		"DOWN":
+			await _m2_goto(m2, Vector3(5.5, 0, 3.4))
+			return
+		"GARAGE":
+			await _m2_goto(m2, Vector3(8.6, 0, 4.0))
+			await get_tree().create_timer(0.3).timeout
+			await snap_once("m2_garage")
+			return
+	var it = null
+	for x in m2.interactables:
+		if x.id == id:
+			it = x
+	await _m2_goto(m2, it.pos + Vector3(0.2, 0, 0.2))
+	await snap_once("m2_at_" + id)
+	if m2.current == null or m2.current.id != id:
+		_log("WARN: not at " + id + " (current=" + str(m2.current.id if m2.current else "none") + ")")
+	Input.action_press("interact")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("interact")

@@ -291,6 +291,58 @@ func _curio(id: String, n: Node3D, at: Vector3, rot_y: float) -> void:
 	curios[id] = n
 
 
+## Nika's home-made electric guitar. Origin at its centre, neck up (+Y), front faces +Z.
+## `strings` of the six are fitted; the empty pegs show which ones are missing (from the thin side).
+static func make_guitar(strings := 6) -> Node3D:
+	var g := Node3D.new()
+	var paint := Color(0.78, 0.74, 0.66)
+	var dark := Color(0.08, 0.07, 0.07)
+	var chrome := Color(0.75, 0.75, 0.72)
+	var body := Node3D.new()
+	body.name = "Body"
+	g.add_child(body)
+	Gfx.box(body, Vector3(0.34, 0.3, 0.06), Vector3(0, -0.24, 0), paint)
+	Gfx.box(body, Vector3(0.28, 0.16, 0.06), Vector3(0.02, -0.04, 0), paint)
+	Gfx.box(body, Vector3(0.08, 0.12, 0.06), Vector3(-0.14, 0.0, 0), paint).rotation.z = 0.4
+	Gfx.box(body, Vector3(0.16, 0.2, 0.004), Vector3(0.05, -0.2, 0.032), dark)
+	for y in [-0.12, -0.25]:
+		Gfx.box(body, Vector3(0.12, 0.03, 0.01), Vector3(0, y, 0.036), chrome)
+	Gfx.box(body, Vector3(0.1, 0.025, 0.012), Vector3(0, -0.34, 0.036), Color(0.2, 0.2, 0.2))
+	for p in [Vector3(0.11, -0.3, 0.035), Vector3(0.12, -0.36, 0.035)]:
+		Gfx.cyl(body, 0.012, 0.012, 0.012, p, dark, 6).rotation.x = PI / 2
+	# a sticker: the band's name, cut letter by letter out of a newspaper
+	var st := Gfx.box(body, Vector3(0.11, 0.045, 0.003), Vector3(-0.08, -0.32, 0.033), Color(0.9, 0.88, 0.8))
+	st.rotation.z = 0.2
+	st.name = "Sticker"
+	var l := Gfx.label(body, "СІРИЙ СІЧЕНЬ", Vector3(-0.08, -0.32, 0.036), 0.00045, Color(0.1, 0.08, 0.06), 32)
+	l.rotation.z = 0.2
+	# the back: scratched with a key
+	var back := Gfx.label(body, "К + Н\nгурт назавжди", Vector3(0, -0.22, -0.032), 0.0007, Color(0.95, 0.92, 0.85), 32)
+	back.rotation.y = PI
+	back.name = "Back"
+	Gfx.box(g, Vector3(0.05, 0.5, 0.025), Vector3(0, 0.3, 0.012), Color(0.3, 0.18, 0.1))
+	for i in 6:
+		Gfx.box(g, Vector3(0.05, 0.003, 0.004), Vector3(0, 0.1 + i * 0.075, 0.026), Color(0.7, 0.7, 0.65))
+	Gfx.box(g, Vector3(0.08, 0.15, 0.025), Vector3(0, 0.62, 0.0), dark)
+	var pegs := Node3D.new()
+	pegs.name = "Pegs"
+	g.add_child(pegs)
+	for i in 6:
+		var side := -1.0 if i < 3 else 1.0
+		var y := 0.57 + (i % 3) * 0.045
+		var has := i < strings
+		Gfx.cyl(pegs, 0.008, 0.008, 0.035, Vector3(side * 0.055, y, 0), chrome if has else Color(0.3, 0.28, 0.25), 5).rotation.z = PI / 2
+	var strs := Node3D.new()
+	strs.name = "Strings"
+	g.add_child(strs)
+	for i in 6:
+		if i >= strings:
+			continue
+		var x := -0.018 + i * 0.0072
+		Gfx.box(strs, Vector3(0.0016, 0.88, 0.002), Vector3(x, 0.12, 0.03), Color(0.85, 0.85, 0.8), false, 0.2)
+	return g
+
+
 ## The music box. Origin at its centre; front faces +Z (towards whoever holds it).
 static func make_music_box(jammed: bool) -> Node3D:
 	var b := Node3D.new()
@@ -449,13 +501,14 @@ func customer_leave() -> void:
 	customer = null
 
 
-func place_item(it: Node3D) -> void:
+## Puts an item on the counter. rest_y: height of its origin when it lies there; b: how it lies.
+func place_item(it: Node3D, rest_y := 1.14, b := Basis.IDENTITY) -> void:
 	item = it
 	add_child(it)
-	it.position = Vector3(0, 1.3, -0.75)
-	it.rotation = Vector3.ZERO
+	it.position = Vector3(0, rest_y + 0.16, -0.75)
+	it.basis = b
 	var tw := create_tween()
-	tw.tween_property(it, "position", Vector3(0, 1.14, -0.12), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(it, "position", Vector3(0, rest_y, -0.12), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await tw.finished
 	sfx.play("thud", -14.0, 2.0)
 

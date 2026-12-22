@@ -359,7 +359,7 @@ func _interact(s: Dictionary) -> void:
 	match s.id:
 		"letter":
 			sfx.play("paper", -2.0)
-			await paper.show_letter(["Власнику крамниці.", "Мрякове, вул. Туманна, 3.", "", "", "Не купуй скриньку."])
+			await paper.show_letter(["Власнику крамниці.", "Сивий Яр, вул. Туманна, 3.", "", "", "Не купуй скриньку."])
 			await _think(["Хтось знав про скриньку раніше, ніж Ганна відчинила двері."])
 		"ledger":
 			sfx.play("paper", -4.0, 0.9)

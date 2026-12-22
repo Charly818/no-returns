@@ -188,6 +188,62 @@ def heartbeat():
     return x
 
 
+def hum():
+    # mains hum of an amplifier with nothing plugged in, and a slow wobble
+    t = t_axis(2.0)
+    wob = 1 + 0.3 * np.sin(2 * np.pi * 0.5 * t)
+    x = sum(np.sin(2 * np.pi * 50 * k * t) / k for k in (1, 2, 3, 5)) * wob
+    n = lowpass(rng.standard_normal(len(t)), 400) * 0.6
+    return x + n
+
+
+def creak():
+    t = t_axis(0.45)
+    f = 220 + 120 * np.sin(2 * np.pi * 3 * t) + 60 * t
+    x = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * env(t, 0.02, 0.15)
+    return bandpass(x, 300, 2500) + lowpass(rng.standard_normal(len(t)), 600) * env(t, 0.0, 0.05) * 0.3
+
+
+def pluck(f, sec, damp=0.996):
+    # Karplus-Strong string
+    n = int(SR / f)
+    buf = rng.uniform(-1, 1, n)
+    out = np.empty(int(SR * sec))
+    for i in range(len(out)):
+        out[i] = buf[i % n]
+        buf[i % n] = damp * 0.5 * (buf[i % n] + buf[(i + 1) % n])
+    return out
+
+
+def chord():
+    # an open E minor, strummed down, slightly overdriven
+    notes = [82.41, 123.47, 164.81, 196.00, 246.94, 329.63]
+    sec = 3.0
+    x = np.zeros(int(SR * sec))
+    for i, f in enumerate(notes):
+        d = int(SR * 0.018 * i)
+        p = pluck(f, sec - 0.018 * i)
+        x[d:d + len(p)] += p
+    return np.tanh(x * 1.6)
+
+
+def riff():
+    # an invented four-bar riff for the record player: E5 G5 A5 G5, palm-muted, then let ring
+    seq = [(82.41, 0.3), (82.41, 0.3), (98.0, 0.45), (110.0, 0.3), (110.0, 0.3), (98.0, 0.6), (82.41, 1.2)]
+    parts = []
+    for f, d in seq:
+        a = pluck(f, d, 0.99) + pluck(f * 1.5, d, 0.99) * 0.7 + pluck(f * 2, d, 0.99) * 0.4
+        parts.append(np.tanh(a * 2.4))
+    x = np.concatenate(parts)
+    crackle = (rng.random(len(x)) > 0.998) * rng.standard_normal(len(x)) * 2
+    return lowpass(x, 3500) + lowpass(crackle, 4000)
+
+
+def click():
+    t = t_axis(0.12)
+    return bandpass(rng.standard_normal(len(t)), 1500, 6000) * env(t, 0, 0.01) + np.sin(2 * np.pi * 120 * t) * env(t, 0, 0.03)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     save('tine.wav', tine(), 0.8)
@@ -206,3 +262,8 @@ if __name__ == '__main__':
     save('door.wav', door(), 0.6)
     save('paper.wav', paper(), 0.5)
     save('heartbeat.wav', heartbeat(), 0.9)
+    save('hum.wav', hum(), 0.5, loop_fade=0.3)
+    save('creak.wav', creak(), 0.6)
+    save('chord.wav', chord(), 0.8)
+    save('riff.wav', riff(), 0.8)
+    save('click.wav', click(), 0.6)

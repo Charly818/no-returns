@@ -7,6 +7,15 @@ signal tapped
 const LOW_H := 225
 const PAL_SHOP := [Color(0.02, 0.012, 0.01), Color(0.22, 0.12, 0.07), Color(0.74, 0.53, 0.3), Color(0.99, 0.92, 0.76), 0.3, 1.3]
 const PAL_MEM := [Color(0.02, 0.0, 0.0), Color(0.32, 0.04, 0.04), Color(0.86, 0.22, 0.16), Color(1.0, 0.86, 0.76), 0.06, 1.6]
+const PAL_GUITAR := [Color(0.0, 0.02, 0.01), Color(0.04, 0.17, 0.08), Color(0.36, 0.78, 0.42), Color(0.9, 1.0, 0.86), 0.06, 1.6]
+## The guitar lies on the counter neck to the right, strings up.
+const GUITAR_SCALE := 0.75
+const GUITAR_REST_Y := 1.06 + 0.03 * GUITAR_SCALE + 0.002
+const GUITAR_SPOTS := [
+	{"local": Vector3(0.055, 0.66, 0.0), "normal": Vector3(0, 0, 1), "text": "Шість кілків, п'ять струн. Першої, найтоншої, немає. Кілок порожній і чистий, ніби її ніколи й не ставили."},
+	{"local": Vector3(-0.08, -0.32, 0.036), "normal": Vector3(0, 0, 1), "text": "Наліпка: «СІРИЙ СІЧЕНЬ». Літери вирізані з газети по одній і наклеєні криво."},
+	{"local": Vector3(0, -0.22, -0.032), "normal": Vector3(0, 0, -1), "text": "На звороті ключем вишкрябано: «К + Н. Гурт назавжди»."},
+]
 const BOX_SPOTS := [
 	{"local": Vector3(0, -0.012, 0.125), "normal": Vector3(0, 0, 1), "text": "Латунна табличка: «Олі». Літери майже стерті, ніби її роками терли пальцем."},
 	{"local": Vector3(0.21, -0.01, 0), "normal": Vector3(1, 0, 0), "text": "Ключ для заводу погнутий. Він не провертається: механізм усередині заклинило."},
@@ -31,11 +40,16 @@ var card_btn: Button
 var sfx: Sfx
 var shop: Shop
 var mem: MemoryBox
+var mem2: MemoryGuitar
+## Which night to start after a reload ("Далі: ніч друга" on the end card).
+static var next_night := 0
+const SAVE_PATH := "user://progress.cfg"
 var roam: ShopRoam
 var use_touch := false
 var args := {}
 var result := {}
 var _await_tap := false
+var _card_next := 0
 
 
 func _ready() -> void:
@@ -184,7 +198,9 @@ func _build_card() -> void:
 	card_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	DialogueUI._style_button(card_btn)
 	card_btn.visible = false
-	card_btn.pressed.connect(func(): get_tree().reload_current_scene())
+	card_btn.pressed.connect(func():
+		next_night = _card_next
+		get_tree().reload_current_scene())
 	box.add_child(card_btn)
 
 
@@ -335,12 +351,43 @@ func _run() -> void:
 			result = {"unjammed": args.get("unjammed", "1") == "1", "deaths": 1}
 			await return_phase()
 			return
-	await title_screen()
-	await show_card("НІЧ ПЕРША", "Мрякове. 3:17")
+		"night2":
+			await night_two()
+			return
+		"guitar":
+			_shelve_box(true)
+			result = await guitar_phase()
+			await return_two()
+			return
+	var night := next_night
+	next_night = 0
+	if night == 0:
+		night = await title_screen()
+	if night == 2:
+		await night_two()
+		return
+	await show_card("НІЧ ПЕРША", "Сивий Яр. 3:17")
 	await night_one()
 
 
-func title_screen() -> void:
+static func load_progress() -> Dictionary:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK:
+		return {}
+	return {"night1": cf.get_value("progress", "night1", false), "unjammed": cf.get_value("progress", "unjammed", false),
+		"night2": cf.get_value("progress", "night2", false), "recorded": cf.get_value("progress", "recorded", false)}
+
+
+static func save_progress(p: Dictionary) -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	for k in p:
+		cf.set_value("progress", k, p[k])
+	cf.save(SAVE_PATH)
+
+
+## Returns the night to play: 1, or 2 once Night One has been finished.
+func title_screen() -> int:
 	post.set_shader_parameter("darken", 0.45)
 	card.visible = true
 	card.color = Color(0, 0, 0, 0.35)
@@ -361,6 +408,11 @@ func title_screen() -> void:
 	card.visible = false
 	card.color = Color(0.01, 0.005, 0.005)
 	post.set_shader_parameter("darken", 0.0)
+	if load_progress().get("night1", false):
+		var c := await dlg.choose(["Ніч друга", "Ніч перша"])
+		dlg.hide_box()
+		return 2 if c == 0 else 1
+	return 1
 
 
 func night_one() -> void:
@@ -372,11 +424,11 @@ func night_one() -> void:
 	await talk("Листоноша", "postman", ["Доброї ночі. Вам лист.", "Без зворотної адреси. Я такі не беру, але цей... сам ліг мені в сумку."], true)
 	var c := await dlg.choose(["Хто його надіслав?", "Дякую."])
 	if c == 0:
-		await talk("Листоноша", "postman", ["У Мряковому не питають, хто надіслав.", "Питають, кому."])
+		await talk("Листоноша", "postman", ["У Сивому Яру не питають, хто надіслав.", "Питають, кому."])
 	else:
 		await talk("Листоноша", "postman", ["Не дякуйте. Таку пошту краще не отримувати."])
 	sfx.play("paper", -2.0)
-	await paper.show_letter(["Власнику крамниці.", "Мрякове, вул. Туманна, 3.", "", "", "Не купуй скриньку."])
+	await paper.show_letter(["Власнику крамниці.", "Сивий Яр, вул. Туманна, 3.", "", "", "Не купуй скриньку."])
 	shop.curios.letter.visible = true
 	await talk("Листоноша", "postman", ["Ну, я пішов. Не засиджуйтеся до ранку.", "...Хоча ранку тут давно ніхто не бачив."])
 	await shop.customer_leave()
@@ -397,7 +449,7 @@ func night_one() -> void:
 	shop.sway = 1.0
 	await think(["Дерево тепле. Ніби її щойно тримали в руках."])
 	await talk("Ганна", "widow", ["То що? Візьмете?"])
-	await think(["Коли я торкаюся старих речей, я бачу, звідки вони прийшли.", "Ніхто в Мряковому про це не знає. Навіть вона."])
+	await think(["Коли я торкаюся старих речей, я бачу, звідки вони прийшли.", "Ніхто в Сивому Яру про це не знає. Навіть вона."])
 	await dlg.choose(["Торкнутися скриньки"])
 	dlg.hide_box()
 	result = await memory_phase()
@@ -489,7 +541,7 @@ func return_phase() -> void:
 		await talk("Дівчинка", "girl", ["...Ви чуєте?", "Хтось грає мою пісню."])
 		await dive_out()
 		sfx.box_stop()
-		await end_screen("Скринька заграла знову. Хтось прийшов на звук.", stat)
+		await end_screen("Скринька заграла знову. Хтось прийшов на звук.", stat, 1)
 	else:
 		await wait(0.6)
 		sfx.play("bell", -4.0)
@@ -499,7 +551,7 @@ func return_phase() -> void:
 		else:
 			await think(["Дзвоник над дверима. Але за склом тільки туман."])
 		await dive_out()
-		await end_screen("Скринька мовчить. Ніхто не прийшов.", stat)
+		await end_screen("Скринька мовчить. Ніхто не прийшов.", stat, 1)
 
 
 ## Free walk around the shop before dawn. Returns "door" (closed early) or "time".
@@ -532,16 +584,178 @@ func roam_phase() -> String:
 	return how
 
 
-func end_screen(sub: String, stat: String) -> void:
+func end_screen(sub: String, stat: String, night := 1) -> void:
 	sfx.stop_loop("drone_shop", 1.0)
 	card.visible = true
 	card.modulate.a = 0.0
-	card_title.text = "НІЧ ПЕРША ЗАВЕРШЕНО"
+	card_title.text = "НІЧ ПЕРША ЗАВЕРШЕНО" if night == 1 else "НІЧ ДРУГА ЗАВЕРШЕНО"
 	card_sub.text = sub
-	card_extra.text = stat + "\n\nЦе прототип. Далі буде."
+	if night == 1:
+		save_progress({"night1": true, "unjammed": result.get("unjammed", false)})
+		card_extra.text = stat
+		card_btn.text = "  Далі: ніч друга  "
+		_card_next = 2
+	else:
+		save_progress({"night2": true, "recorded": result.get("recorded", false)})
+		card_extra.text = stat + "\n\nЦе прототип. Далі буде."
+		card_btn.text = "  Почати знову  "
+		_card_next = 1
 	card_btn.visible = true
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(card, "modulate:a", 1.0, 1.2)
 	await tw.finished
 	card_btn.grab_focus()
+
+
+# ----------------------------------------------------------------- night two: the guitar
+
+## Night One's music box on its shelf, playing or silent the way the player left it.
+func _shelve_box(unjammed: bool) -> void:
+	var b := Shop.make_music_box(not unjammed)
+	shop.add_child(b)
+	b.position = Vector3(-2.9, 1.42, -2.3)
+	b.rotation = Vector3(0, PI / 2, 0)
+	if unjammed:
+		b.set_meta("playing", true)
+		(b.get_node("Lid") as Node3D).rotation.x = -1.3
+
+
+static func make_nika() -> Node3D:
+	var hair := Color(0.92, 0.86, 0.6)
+	var p := Gfx.person({"height": 1.66, "coat": Color(0.5, 0.56, 0.5), "skin": Color(0.84, 0.82, 0.8), "head": "long", "hair": hair, "legs": Color(0.25, 0.28, 0.36)})
+	Gfx.box(p.get_node("Body/Head"), Vector3(0.26, 0.55, 0.08), Vector3(0, -0.3, 0.1), hair)
+	# wet: a dark puddle grows where she stands
+	var puddle := Gfx.cyl(p, 0.42, 0.42, 0.004, Vector3(0, 0.004, 0), Color(0.05, 0.06, 0.07), 10)
+	puddle.name = "Puddle"
+	puddle.scale = Vector3(0.2, 1, 0.2)
+	return p
+
+
+func night_two() -> void:
+	var prog := load_progress()
+	result = {}
+	_shelve_box(prog.get("unjammed", false))
+	await show_card("НІЧ ДРУГА", "Сивий Яр. 3:17")
+	await think(["Знову 3:17.", "Скринька на полиці ледь чутно дзенькає. Ганна по неї так і не повернулася." if prog.get("unjammed", false) else "Скринька на полиці мовчить. Ганна по неї так і не повернулася."])
+	await wait(0.8)
+	sfx.play("paper", -2.0)
+	await think(["Під дверима шурхотить конверт. Знову без зворотної адреси."])
+	await paper.show_letter(["Власнику крамниці.", "", "", "Не слухай, що вона принесе."])
+	shop.curios.letter.visible = true
+	await think(["«Не слухай»?.."])
+	await wait(1.0)
+	var nika := make_nika()
+	await shop.customer_enter(nika)
+	var tw := create_tween()
+	tw.tween_property(nika.get_node("Puddle"), "scale", Vector3.ONE, 6.0)
+	await talk("Ніка", "nika", ["Доброї ночі. Ви ж скуповуєте старі речі?", "Вибачте, з мене тече. Там такий туман, що з волосся капає.", "Візьміть оце. Гітару. Ми з братом зробили її самі, з дверцят від шафи."], true)
+	var g := Shop.make_guitar(5)
+	await shop.place_item(g, GUITAR_REST_Y, Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)).scaled(Vector3.ONE * GUITAR_SCALE))
+	var c := await dlg.choose(["Чому ви її продаєте?", "На ній бракує струни."])
+	if c == 0:
+		await talk("Ніка", "nika", ["Брат казав, що вона приносить нещастя.", "Ми посварилися через неї. Давно. Я пішла з дому й... не дійшла назад."])
+	else:
+		await talk("Ніка", "nika", ["Першої. Найтоншої. Її тоді ніде не можна було дістати.", "Я пішла шукати. Шукаю досі."])
+	await talk("Ніка", "nika", ["Подивіться, якщо хочете. Тільки обережно: вона мокра."])
+	shop.set_cam_view("counter")
+	shop.sway = 0.25
+	await wait(0.9)
+	inspect.shop = shop
+	await inspect.start(GUITAR_SPOTS, Shop.COUNTER_TOP)
+	shop.set_cam_view("home")
+	shop.sway = 1.0
+	await think(["Гриф холодний і вологий, ніби гітару довго несли крізь туман.", "Коли я торкаюся старих речей, я бачу, звідки вони прийшли. Цього разу я майже чую."])
+	await talk("Ніка", "nika", ["То що, візьмете?"])
+	await dlg.choose(["Торкнутися гітари"])
+	dlg.hide_box()
+	result = await guitar_phase()
+	await return_two()
+
+
+func guitar_phase() -> Dictionary:
+	await dive_out()
+	vp.remove_child(shop)
+	sfx.stop_loop("drone_shop", 0.5)
+	await show_card("СПОГАД", "Гітара · 1985")
+	mem2 = MemoryGuitar.new()
+	mem2.main = self
+	mem2.sfx = sfx
+	mem2.dlg = dlg
+	mem2.paper = paper
+	mem2.touch = touch
+	mem2.hud_root = hud_root
+	mem2.use_touch = use_touch
+	vp.add_child(mem2)
+	mem2.cam.make_current()
+	_apply_palette(PAL_GUITAR)
+	touch.visible = use_touch
+	await dive_in()
+	mem2.begin()
+	var res: Dictionary = await mem2.finished
+	touch.visible = false
+	touch.release_all()
+	set_pulse(0.0)
+	await dive_out()
+	mem2.queue_free()
+	mem2 = null
+	vp.add_child(shop)
+	shop.cam.make_current()
+	_apply_palette(PAL_SHOP)
+	sfx.loop("drone_shop", -16.0, 1.5)
+	if res.get("recorded", false) and shop.item:
+		# what was changed there is here now: a cassette tucked under the strings
+		var tape := Gfx.box(shop.item, Vector3(0.1, 0.064, 0.012), Vector3(0.0, 0.0, 0.04), Color(0.86, 0.84, 0.78))
+		tape.name = "Tape"
+		Gfx.label(tape, "НІКО,\nВЕРТАЙСЯ", Vector3(0, 0.0, 0.007), 0.0004, Color(0.15, 0.1, 0.08), 32)
+	await dive_in()
+	return res
+
+
+func return_two() -> void:
+	var recorded: bool = result.get("recorded", false)
+	if shop.customer == null:
+		var n := make_nika()
+		shop.add_child(n)
+		n.position = Vector3(0, 0, -0.95)
+		n.rotation.y = PI
+		shop.customer = n
+	if recorded:
+		await think(["...Під струнами гітари — касета. Її тут не було.", "На вкладиші мій... ні, його почерк: «НІКО, ВЕРТАЙСЯ». Те, що я змінив там, лишилося тут."])
+		await talk("Ніка", "nika", ["Це... це його касета.", "Увімкніть. Будь ласка."], true)
+		sfx.play("click", -4.0)
+		await wait(0.6)
+		sfx.loop("static", -18.0, 0.6)
+		sfx.play("riff", -8.0)
+		await think(["Із радіоприймача на полиці, без шнура, без батарейок, шипить плівка.", "Хлопчачий голос, хрипкий від хвилювання: «Ніко... Пробач мені. Вертайся додому»."])
+		sfx.stop_loop("static", 1.0)
+	else:
+		await talk("Ніка", "nika", ["Ви так довго тримали її в руках. Ніби слухали щось."], true)
+	var c := await dlg.choose(["Ваш брат чекав вас усе життя.", "Скільки ви за неї хочете?"])
+	if c == 0:
+		await talk("Ніка", "nika", ["...", "Кред?", "Я бачила його вогник у вікні гаража. Щоночі. Але туман не пускав мене назад."])
+	else:
+		await talk("Ніка", "nika", ["Нічого. Мені не треба грошей. Мені треба, щоб мене хтось почув."])
+	if recorded:
+		await talk("Ніка", "nika", ["Він сказав «пробач». Він ніколи не казав «пробач».", "Залиште гітару тут. А я... я, здається, нарешті чую дорогу."])
+	else:
+		await talk("Ніка", "nika", ["Візьміть її. Може, хоч у вас вона колись заграє."])
+	await shop.customer_leave()
+	await think(["На підлозі біля прилавка лишилася калюжа. Вона не висихає.", "Ще одна річ у крамниці. Товар поверненню не підлягає."])
+	var deaths: int = result.get("deaths", 0)
+	var stat := "Маска діставала вас %d %s." % [deaths, times_word(deaths)] if deaths > 0 else "Маска жодного разу вас не дістала."
+	if recorded:
+		shop.set_cam_view("door")
+		await wait(0.8)
+		await shop.open_door()
+		sfx.play("chord", -10.0)
+		await think(["Десь у тумані хтось бере акорд. Потім ще один. Раз, два, три, чотири.", "Хтось нарешті почав концерт."])
+		await dive_out()
+		await end_screen("Касета дограла. Ніка пішла на звук — і цього разу дійшла.", stat, 2)
+	else:
+		await wait(0.6)
+		sfx.play("bell", -4.0)
+		shop._swing_bell()
+		await think(["Дзвоник над дверима. За склом — тільки туман і далекий гул, як із колонки без сигналу."])
+		await dive_out()
+		await end_screen("Гітара мовчить. Туман не відпустив її.", stat, 2)

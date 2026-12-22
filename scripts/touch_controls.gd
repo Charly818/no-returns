@@ -64,6 +64,14 @@ func _shown(b: Dictionary) -> bool:
 	return show_wind or b.action != "wind"
 
 
+## The hold button means "wind the box" in one memory and "walk quietly" in another.
+func set_wind_label(text: String) -> void:
+	for b in buttons:
+		if b.action == "wind":
+			b.label = text
+	queue_redraw()
+
+
 func release_all() -> void:
 	look_idx = -1
 	look_delta = Vector2.ZERO

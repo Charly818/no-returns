@@ -66,6 +66,10 @@ func _draw() -> void:
 			_girl(by)
 		"stepan":
 			_stepan(by)
+		"nika":
+			_nika(by)
+		"denys":
+			_denys(by)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 240.0, size.y / 280.0))
 	draw_rect(Rect2(2, 2, 236, 276), Color(0.55, 0.12, 0.1), false, 3.0)
 
@@ -177,3 +181,55 @@ func _stepan(by: float) -> void:
 		var p := Vector2(120 + cos(a) * 42 * r, 124 + sin(a) * 58 * r + by)
 		if p.y > 150 + by:
 			draw_rect(Rect2(p, Vector2(1.5, 1.5)), hair)
+
+
+func _nika(by: float) -> void:
+	var skin := Color(0.86, 0.82, 0.78)
+	var hair := Color(0.9, 0.83, 0.58)
+	# long light hair falling past the shoulders, dark with wet at the ends
+	_ell(Vector2(120, 136 + by), 66, 88, hair)
+	_poly([Vector2(54, 136 + by), Vector2(186, 136 + by), Vector2(200, 280), Vector2(40, 280)], hair)
+	_poly([Vector2(40, 280), Vector2(54, 240), Vector2(70, 280)], hair.darkened(0.35))
+	_poly([Vector2(170, 280), Vector2(186, 236), Vector2(200, 280)], hair.darkened(0.35))
+	_poly([Vector2(62, 280), Vector2(80, 226), Vector2(102, 210 + by), Vector2(138, 210 + by), Vector2(160, 226), Vector2(178, 280)], Color(0.5, 0.56, 0.5))
+	for i in 5:
+		_line([Vector2(84 + i * 18, 226 + by), Vector2(80 + i * 20, 280)], Color(0.42, 0.47, 0.42), 2.0)
+	_poly([Vector2(104, 172 + by), Vector2(136, 172 + by), Vector2(138, 212 + by), Vector2(102, 212 + by)], skin.darkened(0.25))
+	_ell(Vector2(120, 136 + by), 42, 52, skin)
+	_poly([Vector2(74, 140 + by), Vector2(76, 98 + by), Vector2(96, 80 + by), Vector2(144, 80 + by), Vector2(164, 98 + by), Vector2(166, 140 + by), Vector2(150, 108 + by), Vector2(128, 100 + by), Vector2(110, 112 + by), Vector2(90, 112 + by)], hair)
+	_line([Vector2(96, 120 + by), Vector2(112, 118 + by)], hair.darkened(0.4), 2.0)
+	_line([Vector2(128, 118 + by), Vector2(144, 120 + by)], hair.darkened(0.4), 2.0)
+	_eyes(132 + by, 17, 9, 5, skin)
+	_line([Vector2(120, 138 + by), Vector2(117, 156 + by), Vector2(124, 158 + by)], skin.darkened(0.3), 1.5)
+	_line([Vector2(110, 170 + by), Vector2(120, 168 + by), Vector2(130, 170 + by)], Color(0.5, 0.25, 0.25), 2.5)
+	# drops running down from the hair
+	for d in [Vector2(84, 160), Vector2(158, 150), Vector2(92, 196), Vector2(150, 188)]:
+		var y := fmod(d.y + _t * 30.0, 120.0) + 140.0
+		_ell(Vector2(d.x, y + by), 1.6, 3.0, Color(0.8, 0.9, 0.95, 0.7))
+
+
+func _denys(by: float) -> void:
+	var skin := Color(0.84, 0.74, 0.66)
+	var hair := Color(0.86, 0.78, 0.52)
+	# long light hair to the shoulders, parted in the middle
+	_ell(Vector2(120, 128 + by), 60, 76, hair)
+	_poly([Vector2(62, 128 + by), Vector2(178, 128 + by), Vector2(186, 222 + by), Vector2(54, 222 + by)], hair)
+	# a striped shirt, too big, collar open
+	_poly([Vector2(8, 280), Vector2(30, 220), Vector2(86, 200 + by), Vector2(154, 200 + by), Vector2(210, 220), Vector2(232, 280)], Color(0.62, 0.3, 0.22))
+	for i in 4:
+		var y := 224.0 + i * 16.0
+		_poly([Vector2(20 - i * 3, y + by), Vector2(220 + i * 3, y + by), Vector2(222 + i * 3, y + 7 + by), Vector2(18 - i * 3, y + 7 + by)], Color(0.86, 0.8, 0.62))
+	_poly([Vector2(98, 200 + by), Vector2(120, 236 + by), Vector2(142, 200 + by)], skin.darkened(0.2))
+	_poly([Vector2(102, 162 + by), Vector2(138, 162 + by), Vector2(140, 204 + by), Vector2(100, 204 + by)], skin.darkened(0.3))
+	_ell(Vector2(120, 128 + by), 40, 54, skin)
+	_poly([Vector2(78, 150 + by), Vector2(80, 96 + by), Vector2(100, 74 + by), Vector2(120, 80 + by), Vector2(108, 104 + by), Vector2(92, 150 + by)], hair)
+	_poly([Vector2(162, 150 + by), Vector2(160, 96 + by), Vector2(140, 74 + by), Vector2(120, 80 + by), Vector2(132, 104 + by), Vector2(148, 150 + by)], hair)
+	_eyes(126 + by, 16, 8, 4, skin)
+	_line([Vector2(120, 132 + by), Vector2(117, 152 + by), Vector2(124, 154 + by)], skin.darkened(0.35), 2.0)
+	_line([Vector2(108, 170 + by), Vector2(132, 169 + by)], Color(0.4, 0.18, 0.15), 2.5)
+	# a few days of stubble
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 85
+	for i in 30:
+		var p := Vector2(rng.randf_range(96, 144), rng.randf_range(160, 180) + by)
+		draw_rect(Rect2(p, Vector2(1.5, 1.5)), hair.darkened(0.3))
